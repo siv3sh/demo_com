@@ -1,0 +1,1093 @@
+{% extends "main_layout.html" %}
+{% block title %}Assign Customers – Support{% endblock %}
+
+{% block extra_css %}
+<style>
+/* ── Shared panel/surface styles ─────────────────────────────────── */
+.panel {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden;
+}
+.panel-header {
+  padding: 1rem 1.25rem; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+}
+.panel-header h2 { font-size: 0.9375rem; font-weight: 600; margin: 0; }
+.panel-count {
+  background: #f1f5f9; color: var(--text-muted);
+  font-size: 0.75rem; font-weight: 600;
+  padding: 0.2rem 0.6rem; border-radius: 999px;
+}
+
+/* ── Customer rows ───────────────────────────────────────────────── */
+.customer-row {
+  display: grid; grid-template-columns: 1fr auto;
+  align-items: center; gap: 0.75rem;
+  padding: 0.85rem 1.25rem; border-bottom: 1px solid var(--border);
+  transition: background 0.12s;
+}
+.customer-row:last-child { border-bottom: none; }
+.customer-row:hover { background: #f8fafc; }
+
+/* ── Buttons ─────────────────────────────────────────────────────── */
+.btn-assign {
+  padding: 0.35rem 0.85rem; background: var(--accent); color: #fff;
+  border: none; border-radius: 7px; font-size: 0.8125rem; font-weight: 500;
+  cursor: pointer; white-space: nowrap; font-family: inherit;
+}
+.btn-assign:hover { background: var(--accent-hover); }
+.btn-edit-sm {
+  padding: 0.35rem 0.6rem; background: transparent;
+  border: 1px solid var(--border); border-radius: 7px;
+  font-size: 0.8125rem; cursor: pointer; color: var(--text-muted);
+  font-family: inherit; white-space: nowrap;
+}
+.btn-edit-sm:hover { background: #f1f5f9; }
+.btn-create {
+  padding: 0.45rem 1rem; background: var(--accent); color: #fff;
+  border: none; border-radius: 8px; font-size: 0.875rem; font-weight: 500;
+  cursor: pointer; font-family: inherit; display: inline-flex; align-items: center; gap: 0.4rem;
+}
+.btn-create:hover { background: var(--accent-hover); }
+
+/* ── Agent tag pills ─────────────────────────────────────────────── */
+.agent-tag {
+  display: inline-flex; align-items: center; gap: 0.25rem;
+  background: #f0fdf4; border: 1px solid #86efac; border-radius: 999px;
+  padding: 0.15rem 0.5rem; font-size: 0.7rem; color: #166534;
+}
+.agent-tag button {
+  background: transparent; border: none; cursor: pointer;
+  color: #dc2626; font-size: 0.7rem; padding: 0; line-height: 1;
+}
+
+/* ── Search input ────────────────────────────────────────────────── */
+.search-input {
+  width: 100%; padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border); border-radius: 8px;
+  font-size: 0.875rem; font-family: inherit; margin-bottom: 0.5rem;
+  box-sizing: border-box;
+}
+.search-input:focus { outline: none; border-color: var(--accent); }
+
+/* ── Assignee labels ─────────────────────────────────────────────── */
+.ticket-assignee  { font-size: 0.75rem; color: #047857; font-weight: 500; }
+.ticket-unassigned { font-size: 0.75rem; color: #b45309; font-weight: 500; }
+
+/* ── Slide-in panel agent rows ───────────────────────────────────── */
+.ap-agent-row {
+  display: flex; align-items: center; gap: 0.65rem;
+  padding: 0.75rem 1rem; border-bottom: 1px solid var(--border);
+  cursor: pointer; transition: background 0.1s;
+}
+.ap-agent-row:hover { background: #f8fafc; }
+.ap-agent-row.ap-selected { background: #ecfdf5 !important; border-left: 3px solid var(--accent); }
+.ap-agent-row.ap-assigned { opacity: 0.5; cursor: not-allowed; background: #f8fafc; }
+
+/* ── Form fields (shared by edit + create panels) ────────────────── */
+.fp-label {
+  font-size: 0.8125rem; font-weight: 500; display: block; margin-bottom: 0.3rem;
+}
+.fp-input, .fp-select, .fp-textarea {
+  width: 100%; padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border); border-radius: 8px;
+  font-size: 0.875rem; font-family: inherit; box-sizing: border-box;
+  background: var(--surface);
+}
+.fp-input:focus, .fp-select:focus, .fp-textarea:focus {
+  outline: none; border-color: var(--accent);
+}
+.fp-textarea { resize: vertical; }
+.fp-group { margin-bottom: 0.85rem; }
+.fp-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 0.85rem; }
+.fp-section-label {
+  font-size: 0.75rem; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.06em; color: var(--text-muted); margin-bottom: 0.75rem;
+}
+.fp-divider { height: 1px; background: var(--border); margin: 1rem 0; }
+.fp-save-btn {
+  width: 100%; padding: 0.65rem; background: var(--accent); color: #fff;
+  border: none; border-radius: 8px; font-size: 0.9375rem; font-weight: 500;
+  cursor: pointer; font-family: inherit;
+}
+.fp-save-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+/* ── Toast ───────────────────────────────────────────────────────── */
+#toast {
+  position: fixed; bottom: 1.5rem; right: 1.5rem;
+  background: #0f172a; color: #fff; padding: 0.75rem 1.25rem;
+  border-radius: 8px; font-size: 0.875rem;
+  opacity: 0; pointer-events: none; transition: opacity 0.25s; z-index: 9999;
+}
+#toast.show { opacity: 1; }
+</style>
+{% endblock %}
+
+
+{% block content %}
+
+<!-- ── Page header ──────────────────────────────────────────────────── -->
+<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1.25rem;">
+  <h1 class="page-title" style="margin:0;">Customers</h1>
+  <button class="btn-create" onclick="openCreatePanel()">
+    ＋ Create Customer
+  </button>
+</div>
+
+<!-- ── All Customers — full-width ─────────────────────────────────── -->
+<div class="panel" style="margin-bottom:1.5rem;">
+  <div class="panel-header">
+    <h2>All Customers</h2>
+    <span class="panel-count" id="customerCount">{{ all_customers | length }}</span>
+  </div>
+  <div style="padding:0.75rem 1.25rem 0.25rem;">
+    <input class="search-input" id="customerSearch"
+           placeholder="Search by company or domain…" oninput="filterCustomers()">
+  </div>
+  <div style="max-height:680px;overflow-y:auto;" id="allCustomersList">
+    {% for c in all_customers %}
+    <div class="customer-row"
+         id="cust-row-{{ c._id }}"
+         data-cid="{{ c._id }}"
+         data-assigned='{{ (c.assigned_agents or []) | tojson }}'
+         data-search="{{ (c.company_name or c.domain or '') | lower }}">
+
+      <!-- LEFT: name, domain, tags -->
+      <div>
+        <div style="font-size:0.875rem;font-weight:600;">
+          {{ c.company_name or c.domain or c._id }}
+        </div>
+        <div style="font-size:0.75rem;color:var(--text-muted);margin-top:0.15rem;">
+          {% if c._assigned_agent_names %}
+            · <span class="ticket-assignee" id="assignee-label-{{ c._id }}">✓ {{ c._assigned_agent_names | join(', ') }}</span>
+          {% else %}
+            · <span class="ticket-unassigned" id="assignee-label-{{ c._id }}">⚠ Unassigned</span>
+          {% endif %}
+        </div>
+        <!-- Agent tag pills with ✕ remove -->
+        <div style="margin-top:0.35rem;display:flex;flex-wrap:wrap;gap:0.3rem;"
+             id="tags-{{ c._id }}">
+          {% if c.assigned_agents %}
+            {% for i in range(c.assigned_agents | length) %}
+            <span class="agent-tag" id="tag-{{ c._id }}-{{ c.assigned_agents[i] }}">
+              {{ c._assigned_agent_names[i] if i < c._assigned_agent_names|length else c.assigned_agents[i] }}
+              <button onclick="unassignCustomerAgent('{{ c._id }}', '{{ c.assigned_agents[i] }}', this)"
+                      title="Remove agent">✕</button>
+            </span>
+            {% endfor %}
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- RIGHT: action buttons -->
+      <div style="display:flex;gap:0.4rem;align-items:center;flex-shrink:0;">
+        <button class="btn-assign"
+                onclick="openAgentPanel('{{ c._id }}', '{{ (c.company_name or c.domain or c._id) | e }}')">
+          Assign
+        </button>
+        <button class="btn-edit-sm"
+                onclick="openEditPanel('{{ c._id }}')"
+                title="Edit customer details">Edit</button>
+      </div>
+    </div>
+    {% else %}
+    <div style="padding:2rem;text-align:center;color:var(--text-muted);font-size:0.875rem;">
+      No customers found.
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+
+<!-- (AGENT ASSIGNMENT PANEL  (right slide-in, triggered by "Assign")-->
+<div id="agentOverlay"
+     onclick="closeAgentPanel()"
+     style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.3);z-index:100;"></div>
+
+<div id="agentPanel"
+     style="display:none;position:fixed;top:0;right:0;height:100vh;width:420px;
+            background:var(--surface);box-shadow:-4px 0 24px rgba(0,0,0,0.12);
+            z-index:101;overflow-y:hidden;transform:translateX(100%);
+            transition:transform 0.25s ease;
+            display:flex;flex-direction:column;">
+
+  <!-- Header -->
+  <div style="display:flex;align-items:center;justify-content:space-between;
+              padding:1.25rem 1.5rem;border-bottom:1px solid var(--border);
+              position:sticky;top:0;background:var(--surface);z-index:1;">
+    <div>
+      <div style="font-size:0.75rem;color:var(--text-muted);">Assigning agents to</div>
+      <div style="font-size:0.9375rem;font-weight:600;" id="agentPanelTitle">—</div>
+    </div>
+    <button onclick="closeAgentPanel()"
+            style="background:transparent;border:none;cursor:pointer;
+                   font-size:1.25rem;color:var(--text-muted);padding:0.25rem;">✕</button>
+  </div>
+
+  <!-- Selected agents bar -->
+  <div id="agentSelBar"
+       style="display:none;margin:1rem 1.5rem 0;padding:0.75rem 1rem;
+              background:#ecfdf5;border:1px solid #6ee7b7;border-radius:8px;font-size:0.875rem;">
+    <div style="font-size:0.75rem;color:var(--text-muted);margin-bottom:0.2rem;">Selected agents</div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;">
+      <span style="font-weight:600;font-size:0.875rem;" id="agentSelLabel">—</span>
+      <button onclick="clearAgentSelection()"
+              style="background:transparent;border:1px solid #6ee7b7;border-radius:6px;
+                     color:#047857;font-size:0.75rem;padding:0.2rem 0.5rem;
+                     cursor:pointer;font-family:inherit;">✕ Clear</button>
+    </div>
+  </div>
+
+  <!-- Search + agent list -->
+  <div style="padding:1rem 1.5rem 0;flex:1;display:flex;flex-direction:column;min-height:0;">
+    <div class="fp-section-label">All Agents</div>
+    <input class="search-input" id="agentPanelSearch"
+           placeholder="Search agent…" oninput="renderAgentsInPanel()">
+    <div id="agentPanelList"
+         style="border:1px solid var(--border);border-radius:8px;
+                flex:1;overflow-y:auto;min-height:0;">
+      <div style="padding:1rem;text-align:center;color:var(--text-muted);">Loading…</div>
+    </div>
+  </div>
+
+  <!-- Assign button -->
+  <div style="padding:1rem 1.5rem 1.5rem;border-top:1px solid var(--border);
+            background:var(--surface);flex-shrink:0;">
+    <button id="agentPanelSaveBtn" onclick="saveAgentAssignment()"
+            class="fp-save-btn">
+      Assign selected agents
+    </button>
+    <div id="agentPanelMsg"
+         style="margin-top:0.6rem;font-size:0.875rem;text-align:center;"></div>
+  </div>
+</div>
+
+
+<!--CREATE CUSTOMER PANEL  (right slide-in, triggered by "+ Create Customer")-->
+<div id="createOverlay"
+     onclick="closeCreatePanel()"
+     style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.3);z-index:100;"></div>
+
+<div id="createPanel"
+     style="display:none;position:fixed;top:0;right:0;height:100vh;width:480px;
+            background:var(--surface);box-shadow:-4px 0 24px rgba(0,0,0,0.12);
+            z-index:101;overflow-y:auto;transform:translateX(100%);
+            transition:transform 0.25s ease;">
+
+  <!-- Header -->
+  <div style="display:flex;align-items:center;justify-content:space-between;
+              padding:1.25rem 1.5rem;border-bottom:1px solid var(--border);
+              position:sticky;top:0;background:var(--surface);z-index:1;">
+    <div>
+      <div style="font-size:0.75rem;color:var(--text-muted);">New customer</div>
+      <div style="font-size:0.9375rem;font-weight:600;">Create Customer</div>
+    </div>
+    <button onclick="closeCreatePanel()"
+            style="background:transparent;border:none;cursor:pointer;
+                   font-size:1.25rem;color:var(--text-muted);padding:0.25rem;">✕</button>
+  </div>
+
+  <!-- Form body -->
+  <div style="padding:1.25rem 1.5rem;">
+
+    <div class="fp-section-label">Company Information</div>
+
+    <div class="fp-group">
+      <label class="fp-label">
+        Company Name <span style="color:#dc2626;">*</span>
+      </label>
+      <input id="create_company_name" type="text" class="fp-input"
+             placeholder="e.g. Acme Corporation">
+    </div>
+
+    <div class="fp-group">
+      <label class="fp-label">
+        Contact Email <span style="color:#dc2626;">*</span>
+        <span style="font-weight:400;color:var(--text-muted);">(primary contact)</span>
+      </label>
+      <input id="create_email" type="email" class="fp-input"
+             placeholder="contact@company.com">
+    </div>
+
+    <!--<div class="fp-group">
+      <label class="fp-label">Contact Name</label>
+      <input id="create_contact_name" type="text" class="fp-input"
+             placeholder="e.g. Jane Smith">
+    </div>-->
+
+    <div class="fp-group">
+      <div>
+        <label class="fp-label">Industry</label>
+        <select id="create_industry" class="fp-select"style="border-width: px;">
+          <option value="">Select industry…</option>
+          <option>Technology</option>
+          <option>Finance</option>
+          <option>Healthcare</option>
+          <option>Education</option>
+          <option>Retail</option>
+          <option>Manufacturing</option>
+          <option>Media</option>
+          <option>Consulting</option>
+          <option>Real Estate</option>
+          <option>Other</option>
+        </select>
+      </div>
+      <!--<div>
+        <label class="fp-label">Domain</label>
+        <input id="create_domain" type="text" class="fp-input"
+               placeholder="e.g. acme.com">
+      </div>-->
+    </div>
+
+    <div class="fp-grid2">
+      <div>
+        <label class="fp-label">Website</label>
+        <input id="create_website" type="text" class="fp-input"
+               placeholder="https://example.com">
+      </div>
+      <div>
+        <label class="fp-label">Phone</label>
+        <input id="create_phone" type="text" class="fp-input"
+               placeholder="+91 99999 99999">
+      </div>
+    </div>
+
+    <div class="fp-divider"></div>
+    <div class="fp-section-label">Address</div>
+
+    <div class="fp-group">
+      <label class="fp-label">Street Address</label>
+      <input id="create_address" type="text" class="fp-input"
+             placeholder="123 Main Street">
+    </div>
+
+    <div class="fp-grid2">
+      <div>
+        <label class="fp-label">City</label>
+        <input id="create_city" type="text" class="fp-input" placeholder="Bangalore">
+      </div>
+      <div>
+        <label class="fp-label">State</label>
+        <input id="create_state" type="text" class="fp-input" placeholder="Karnataka">
+      </div>
+    </div>
+
+    <div class="fp-grid2">
+      <div>
+        <label class="fp-label">Country</label>
+        <input id="create_country" type="text" class="fp-input" placeholder="India">
+      </div>
+      <div>
+        <label class="fp-label">PIN / ZIP Code</label>
+        <input id="create_pincode" type="text" class="fp-input" placeholder="560001">
+      </div>
+    </div>
+
+    <div class="fp-divider"></div>
+    <div class="fp-section-label">Notes</div>
+
+    <div class="fp-group">
+      <label class="fp-label">Internal Notes</label>
+      <textarea id="create_notes" rows="3" class="fp-textarea"
+                placeholder="Any internal notes about this customer…"></textarea>
+    </div>
+
+    <button id="createSaveBtn" onclick="saveNewCustomer()" class="fp-save-btn">
+      Create Customer
+    </button>
+    <div id="createMsg"
+         style="margin-top:0.75rem;font-size:0.875rem;text-align:center;"></div>
+  </div>
+</div>
+
+
+<!--CUSTOMER EDIT PANEL  (unchanged from original)-->
+<div id="editOverlay"
+     onclick="closeEditPanel()"
+     style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.3);z-index:100;"></div>
+
+<div id="editPanel"
+     style="display:none;position:fixed;top:0;right:0;height:100vh;width:480px;
+            background:var(--surface);box-shadow:-4px 0 24px rgba(0,0,0,0.12);
+            z-index:101;overflow-y:auto;transform:translateX(100%);
+            transition:transform 0.25s ease;">
+
+  <div style="display:flex;align-items:center;justify-content:space-between;
+              padding:1.25rem 1.5rem;border-bottom:1px solid var(--border);
+              position:sticky;top:0;background:var(--surface);z-index:1;">
+    <div>
+      <div style="font-size:0.75rem;color:var(--text-muted);">Editing customer</div>
+      <div style="font-size:0.9375rem;font-weight:600;" id="editPanelTitle">—</div>
+    </div>
+    <button onclick="closeEditPanel()"
+            style="background:transparent;border:none;cursor:pointer;
+                   font-size:1.25rem;color:var(--text-muted);padding:0.25rem;">✕</button>
+  </div>
+
+  <div style="padding:1.25rem 1.5rem;">
+    <div class="fp-section-label">Company Information</div>
+
+    <div class="fp-group">
+      <label class="fp-label">Company Name <span style="color:#dc2626;">*</span></label>
+      <input id="edit_company_name" type="text" class="fp-input"
+             placeholder="e.g. Acme Corporation">
+    </div>
+
+    <div class="fp-grid2">
+      <div>
+        <label class="fp-label">Industry</label>
+        <select id="edit_industry" class="fp-select">
+          <option value="">Select industry…</option>
+          <option>Technology</option>
+          <option>Finance</option>
+          <option>Healthcare</option>
+          <option>Education</option>
+          <option>Retail</option>
+          <option>Manufacturing</option>
+          <option>Media</option>
+          <option>Consulting</option>
+          <option>Real Estate</option>
+          <option>Other</option>
+        </select>
+      </div>
+      <div>
+        <label class="fp-label">Website</label>
+        <input id="edit_website" type="text" class="fp-input"
+               placeholder="https://example.com">
+      </div>
+    </div>
+
+    <div class="fp-group">
+      <label class="fp-label">Phone</label>
+      <input id="edit_phone" type="text" class="fp-input"
+             placeholder="+91 99999 99999">
+    </div>
+
+    <div class="fp-divider"></div>
+    <div class="fp-section-label">Address</div>
+
+    <div class="fp-group">
+      <label class="fp-label">Street Address</label>
+      <input id="edit_address" type="text" class="fp-input"
+             placeholder="123 Main Street">
+    </div>
+
+    <div class="fp-grid2">
+      <div>
+        <label class="fp-label">City</label>
+        <input id="edit_city" type="text" class="fp-input" placeholder="Bangalore">
+      </div>
+      <div>
+        <label class="fp-label">State</label>
+        <input id="edit_state" type="text" class="fp-input" placeholder="Karnataka">
+      </div>
+    </div>
+
+    <div class="fp-grid2">
+      <div>
+        <label class="fp-label">Country</label>
+        <input id="edit_country" type="text" class="fp-input" placeholder="India">
+      </div>
+      <div>
+        <label class="fp-label">PIN / ZIP Code</label>
+        <input id="edit_pincode" type="text" class="fp-input" placeholder="560001">
+      </div>
+    </div>
+
+    <div class="fp-divider"></div>
+    <div class="fp-section-label">Notes</div>
+
+    <div class="fp-group">
+      <label class="fp-label">Internal Notes</label>
+      <textarea id="edit_notes" rows="3" class="fp-textarea"
+                placeholder="Any internal notes about this customer…"></textarea>
+    </div>
+
+    <button id="editSaveBtn" onclick="saveCustomerEdit()" class="fp-save-btn">
+      Save changes
+    </button>
+    <div id="editMsg"
+         style="margin-top:0.75rem;font-size:0.875rem;text-align:center;"></div>
+  </div>
+</div>
+
+<!-- Toast + CSRF -->
+<div id="toast"></div>
+<meta name="csrf-token" content="{{ csrf_token() }}">
+{% endblock %}
+
+
+{% block extra_js %}
+<script>
+const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
+
+
+//  AGENT ASSIGNMENT PANEL
+
+let currentCustId    = null;   // customer being assigned
+let currentCustName  = null;
+let currentAssigned  = [];     // agent IDs already assigned to this customer
+let agentPanelSel    = [];     // newly selected agent IDs
+let allAgents        = [];     // full agent list from API
+
+function openAgentPanel(customerId, customerName) {
+  currentCustId   = customerId;
+  currentCustName = customerName;
+  agentPanelSel   = [];
+
+  // Read currently-assigned agent IDs from DOM data attribute
+  const row = document.getElementById("cust-row-" + customerId);
+  try {
+    currentAssigned = JSON.parse(row ? row.dataset.assigned : "[]").map(String);
+  } catch(e) { currentAssigned = []; }
+
+  document.getElementById("agentPanelTitle").textContent = customerName;
+  document.getElementById("agentPanelMsg").textContent   = "";
+  document.getElementById("agentSelBar").style.display   = "none";
+  document.getElementById("agentPanelSearch").value      = "";
+
+  // Show panel
+  document.getElementById("agentOverlay").style.display = "block";
+  const panel = document.getElementById("agentPanel");
+  panel.style.display = "block";
+  setTimeout(() => panel.style.transform = "translateX(0)", 10);
+
+  // Load agents
+  document.getElementById("agentPanelList").innerHTML =
+    '<div style="padding:1rem;text-align:center;color:var(--text-muted);">Loading…</div>';
+
+  fetch("/admin/ticket-assign-data")
+    .then(r => r.json())
+    .then(data => {
+      allAgents = data.agents || [];
+      renderAgentsInPanel();
+    })
+    .catch(() => {
+      document.getElementById("agentPanelList").innerHTML =
+        '<div style="padding:1rem;text-align:center;color:#dc2626;">Failed to load agents.Please Relogin</div>';
+    });
+}
+
+function closeAgentPanel() {
+  const panel = document.getElementById("agentPanel");
+  panel.style.transform = "translateX(100%)";
+  setTimeout(() => {
+    panel.style.display = "none";
+    document.getElementById("agentOverlay").style.display = "none";
+  }, 260);
+  currentCustId = null;
+  agentPanelSel = [];
+}
+
+function renderAgentsInPanel() {
+  const q  = (document.getElementById("agentPanelSearch").value || "").toLowerCase();
+  const el = document.getElementById("agentPanelList");
+  const filtered = allAgents.filter(a =>
+    (a.name + " " + a.email).toLowerCase().includes(q)
+  );
+
+  if (!filtered.length) {
+    el.innerHTML = '<div style="padding:1rem;text-align:center;color:var(--text-muted);">No agents found.</div>';
+    return;
+  }
+
+  el.innerHTML = filtered.map(a => {
+    const id         = String(a._id);
+    const isAssigned = currentAssigned.includes(id);
+    const isSelected = agentPanelSel.includes(id);
+    const badge      = isAssigned
+      ? `<span style="font-size:0.7rem;background:#d1fae5;color:#047857;
+                      padding:0.15rem 0.5rem;border-radius:999px;flex-shrink:0;">✓ Assigned</span>`
+      : "";
+    const rowClass   = "ap-agent-row" +
+                       (isSelected  ? " ap-selected" : "") +
+                       (isAssigned  ? " ap-assigned"  : "");
+    const onclick    = isAssigned
+      ? ""
+      : `onclick="toggleAgentInPanel('${id}', this)"`;
+
+    return `
+    <div class="${rowClass}" data-id="${id}" ${onclick}>
+      <div style="width:30px;height:30px;border-radius:8px;background:#e0f2fe;color:#0369a1;
+                  display:flex;align-items:center;justify-content:center;
+                  font-weight:700;font-size:0.8125rem;flex-shrink:0;">
+        ${(a.name || a.email || "?")[0].toUpperCase()}
+      </div>
+      <div style="flex:1;min-width:0;">
+        <div style="font-size:0.875rem;font-weight:500;">${a.name || "—"}</div>
+        <div style="font-size:0.75rem;color:var(--text-muted);white-space:nowrap;
+                    overflow:hidden;text-overflow:ellipsis;">${a.email}</div>
+      </div>
+      ${badge}
+      
+    </div>`;
+  }).join("");
+}
+
+function toggleAgentInPanel(agentId, rowEl) {
+  const idx = agentPanelSel.indexOf(agentId);
+  if (idx === -1) {
+    agentPanelSel.push(agentId);
+    rowEl.classList.add("ap-selected");
+  } else {
+    agentPanelSel.splice(idx, 1);
+    rowEl.classList.remove("ap-selected");
+  }
+  // Update selection bar
+  const bar   = document.getElementById("agentSelBar");
+  const label = document.getElementById("agentSelLabel");
+  if (agentPanelSel.length === 0) {
+    bar.style.display = "none";
+  } else {
+    bar.style.display = "block";
+    const names = agentPanelSel.map(id => {
+      const a = allAgents.find(x => String(x._id) === id);
+      return a ? a.name : id;
+    });
+    label.textContent = names.join(", ");
+  }
+}
+
+function clearAgentSelection() {
+  agentPanelSel = [];
+  document.getElementById("agentSelBar").style.display = "none";
+  renderAgentsInPanel();
+}
+
+function saveAgentAssignment() {
+  if (!agentPanelSel.length) {
+    showToast("⚠ Select at least one agent first");
+    return;
+  }
+  const btn = document.getElementById("agentPanelSaveBtn");
+  const msg = document.getElementById("agentPanelMsg");
+  btn.disabled = true;
+  btn.textContent = "Assigning…";
+  msg.textContent = "";
+
+  fetch("/admin/assign-agent-customer-ui", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-CSRFToken": csrfToken,
+      "X-Requested-With": "XMLHttpRequest",
+    },
+    credentials: "same-origin",
+    body: JSON.stringify({ customer_id: currentCustId, agent_ids: agentPanelSel }),
+  })
+  .then(r => r.json())
+  .then(data => {
+    btn.disabled = false;
+    btn.textContent = "Assign selected agents";
+    if (data.error) {
+      msg.style.color = "#dc2626";
+      msg.textContent = "❌ " + data.error;
+      return;
+    }
+
+    // Update DOM: add tag pills for newly assigned agents
+    const tagsDiv = document.getElementById("tags-" + currentCustId);
+    const label   = document.getElementById("assignee-label-" + currentCustId);
+    const row     = document.getElementById("cust-row-" + currentCustId);
+
+    agentPanelSel.forEach(id => {
+      if (!currentAssigned.includes(id)) {
+        currentAssigned.push(id);
+        // Add tag pill
+        if (tagsDiv) {
+          const a    = allAgents.find(x => String(x._id) === id);
+          const name = a ? a.name : id;
+          const span = document.createElement("span");
+          span.className = "agent-tag";
+          span.id = `tag-${currentCustId}-${id}`;
+          span.innerHTML = `${name}<button onclick="unassignCustomerAgent('${currentCustId}','${id}',this)" title="Remove agent">✕</button>`;
+          tagsDiv.appendChild(span);
+        }
+      }
+    });
+
+    // Update assignee label
+    if (label) {
+      label.className = "ticket-assignee";
+      const names = currentAssigned.map(id => {
+        const a = allAgents.find(x => String(x._id) === id);
+        return a ? a.name : id;
+      });
+      label.textContent = "✓ " + names.join(", ");
+    }
+
+    // Update data attribute so next open shows correct state
+    if (row) row.dataset.assigned = JSON.stringify(currentAssigned);
+
+    const assignedNames = agentPanelSel.map(id => {
+      const a = allAgents.find(x => String(x._id) === id);
+      return a ? a.name : id;
+    }).join(", ");
+
+    showToast("✅ " + (data.customer_name || currentCustName) + " assigned to " + assignedNames);
+    closeAgentPanel();
+  })
+  .catch(err => {
+    console.error(err);
+    btn.disabled = false;
+    btn.textContent = "Assign selected agents";
+    msg.style.color = "#dc2626";
+    msg.textContent = "❌ Network error. Please try again.";
+  });
+}
+
+//  UNASSIGN AGENT FROM CUSTOMER (tag ✕ button)
+
+
+function unassignCustomerAgent(customerId, agentId, btn) {
+  btn.disabled = true;
+  fetch("/admin/unassign-agent-customer", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-CSRFToken": csrfToken,
+      "X-Requested-With": "XMLHttpRequest",
+    },
+    credentials: "same-origin",
+    body: JSON.stringify({ customer_id: customerId, agent_id: agentId }),
+  })
+  .then(r => r.json())
+  .then(data => {
+    if (data.error) { showToast("❌ " + data.error); btn.disabled = false; return; }
+
+    // Remove tag pill
+    const tag = document.getElementById(`tag-${customerId}-${agentId}`);
+    if (tag) tag.remove();
+
+    // Update assignee label
+    const tagsDiv = document.getElementById("tags-" + customerId);
+    const label   = document.getElementById("assignee-label-" + customerId);
+    const row     = document.getElementById("cust-row-" + customerId);
+
+    // Update data attribute
+    if (row) {
+      let ids = [];
+      try { ids = JSON.parse(row.dataset.assigned).map(String); } catch(e) {}
+      ids = ids.filter(id => id !== String(agentId));
+      row.dataset.assigned = JSON.stringify(ids);
+
+      if (label) {
+        if (ids.length === 0) {
+          label.className = "ticket-unassigned";
+          label.textContent = "⚠ Unassigned";
+        }
+        // If more remain, label is already showing from tags
+      }
+    }
+
+    showToast("Agent removed from customer");
+  })
+  .catch(err => {
+    console.error(err);
+    showToast("❌ Network error.");
+    btn.disabled = false;
+  });
+}
+
+
+//  CUSTOMER SEARCH / FILTER
+
+function filterCustomers() {
+  const q = document.getElementById("customerSearch").value.toLowerCase();
+  let visible = 0;
+  document.querySelectorAll(".customer-row").forEach(row => {
+    const match = (row.dataset.search || "").includes(q);
+    row.style.display = match ? "" : "none";
+    if (match) visible++;
+  });
+  document.getElementById("customerCount").textContent = visible;
+}
+
+
+//  CREATE CUSTOMER PANEL
+
+function openCreatePanel() {
+  // Reset form fields
+  ["company_name","email","contact_name","industry","domain",
+   "website","phone","address","city","state","country","pincode","notes"]
+    .forEach(f => {
+      const el = document.getElementById("create_" + f);
+      if (el) el.value = "";
+    });
+  document.getElementById("createMsg").textContent = "";
+  const btn = document.getElementById("createSaveBtn");
+  btn.disabled = false;
+  btn.textContent = "Create Customer";
+
+  document.getElementById("createOverlay").style.display = "block";
+  const panel = document.getElementById("createPanel");
+  panel.style.display = "block";
+  setTimeout(() => panel.style.transform = "translateX(0)", 10);
+  setTimeout(() => document.getElementById("create_company_name").focus(), 150);
+}
+
+function closeCreatePanel() {
+  const panel = document.getElementById("createPanel");
+  panel.style.transform = "translateX(100%)";
+  setTimeout(() => {
+    panel.style.display = "none";
+    document.getElementById("createOverlay").style.display = "none";
+  }, 260);
+}
+
+function saveNewCustomer() {
+  const btn = document.getElementById("createSaveBtn");
+  const msg = document.getElementById("createMsg");
+
+  const company_name  = document.getElementById("create_company_name").value.trim();
+  const email         = document.getElementById("create_email").value.trim();
+
+  if (!company_name) {
+    msg.style.color = "#dc2626";
+    msg.textContent = "Company name is required.";
+    document.getElementById("create_company_name").focus();
+    return;
+  }
+  if (!email) {
+    msg.style.color = "#dc2626";
+    msg.textContent = "Contact email is required.";
+    document.getElementById("create_email").focus();
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = "Creating…";
+  msg.textContent = "";
+
+  const payload = {
+    company_name:  company_name,
+    email:         email,
+    contact_name:  document.getElementById("create_contact_name").value.trim(),
+    industry:      document.getElementById("create_industry").value.trim(),
+    domain:        document.getElementById("create_domain").value.trim(),
+    website:       document.getElementById("create_website").value.trim(),
+    phone:         document.getElementById("create_phone").value.trim(),
+    address:       document.getElementById("create_address").value.trim(),
+    city:          document.getElementById("create_city").value.trim(),
+    state:         document.getElementById("create_state").value.trim(),
+    country:       document.getElementById("create_country").value.trim(),
+    pincode:       document.getElementById("create_pincode").value.trim(),
+    notes:         document.getElementById("create_notes").value.trim(),
+  };
+
+  fetch("/admin/customer/create", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-CSRFToken": csrfToken,
+      "X-Requested-With": "XMLHttpRequest",
+    },
+    credentials: "same-origin",
+    body: JSON.stringify(payload),
+  })
+  .then(r => r.json())
+  .then(data => {
+    btn.disabled = false;
+    btn.textContent = "Create Customer";
+    if (data.error) {
+      msg.style.color = "#dc2626";
+      msg.textContent = "❌ " + data.error;
+      return;
+    }
+
+    msg.style.color = "#047857";
+    msg.textContent = "✅ Customer created successfully!";
+
+    // Inject new customer row at top of the list
+    const list = document.getElementById("allCustomersList");
+    const cid  = data.company_id;
+    const newRow = document.createElement("div");
+    newRow.className = "customer-row";
+    newRow.id = "cust-row-" + cid;
+    newRow.dataset.cid      = cid;
+    newRow.dataset.assigned = "[]";
+    newRow.dataset.search   = (data.company_name || "").toLowerCase();
+    newRow.innerHTML = `
+      <div>
+        <div style="font-size:0.875rem;font-weight:600;">${data.company_name}</div>
+        <div style="font-size:0.75rem;color:var(--text-muted);margin-top:0.15rem;">
+          <span class="ticket-unassigned" id="assignee-label-${cid}">⚠ Unassigned</span>
+        </div>
+        <div style="margin-top:0.35rem;display:flex;flex-wrap:wrap;gap:0.3rem;"
+             id="tags-${cid}"></div>
+      </div>
+      <div style="display:flex;gap:0.4rem;align-items:center;flex-shrink:0;">
+        <button class="btn-assign"
+                onclick="openAgentPanel('${cid}', '${data.company_name.replace(/'/g,"\\'")}')">
+          Assign
+        </button>
+        <button class="btn-edit-sm"
+                onclick="openEditPanel('${cid}')"
+                title="Edit customer details">Edit</button>
+      </div>`;
+
+    // Insert at top (after search bar)
+    list.insertBefore(newRow, list.firstChild);
+
+    // Update count badge
+    const badge = document.getElementById("customerCount");
+    badge.textContent = parseInt(badge.textContent || "0") + 1;
+
+    showToast("✅ Customer '" + data.company_name + "' created");
+    setTimeout(() => closeCreatePanel(), 1200);
+  })
+  .catch(err => {
+    console.error(err);
+    btn.disabled = false;
+    btn.textContent = "Create Customer";
+    msg.style.color = "#dc2626";
+    msg.textContent = "❌ Network error. Please try again.";
+  });
+}
+
+
+//  CUSTOMER EDIT PANEL  (unchanged logic from original)
+
+
+let editingCustomerId = null;
+
+function openEditPanel(customerId) {
+  editingCustomerId = customerId;
+
+  const fields = ["company_name","industry","website","phone",
+                  "address","city","state","country","pincode","notes"];
+  fields.forEach(f => {
+    const el = document.getElementById("edit_" + f);
+    if (el) el.value = "";
+  });
+  document.getElementById("editMsg").textContent = "";
+  document.getElementById("editPanelTitle").textContent = "Loading…";
+  const btn = document.getElementById("editSaveBtn");
+  btn.disabled = false;
+  btn.textContent = "Save changes";
+
+  document.getElementById("editOverlay").style.display = "block";
+  const panel = document.getElementById("editPanel");
+  panel.style.display = "block";
+  setTimeout(() => panel.style.transform = "translateX(0)", 10);
+
+  fetch("/admin/customer/" + customerId)
+    .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+    .then(data => {
+      document.getElementById("editPanelTitle").textContent =
+        data.company_name || data._id || customerId;
+      const fieldMap = {
+        company_name: data.company_name,
+        industry:     data.industry,
+        website:      data.website,
+        phone:        data.phone,
+        address:      data.address,
+        city:         data.city,
+        state:        data.state,
+        country:      data.country,
+        pincode:      data.pincode,
+        notes:        data.notes,
+      };
+      Object.entries(fieldMap).forEach(([key, val]) => {
+        const el = document.getElementById("edit_" + key);
+        if (el && val) el.value = val;
+      });
+    })
+    .catch(err => {
+      console.error(err);
+      document.getElementById("editPanelTitle").textContent = customerId;
+    });
+}
+
+function closeEditPanel() {
+  const panel = document.getElementById("editPanel");
+  panel.style.transform = "translateX(100%)";
+  setTimeout(() => {
+    panel.style.display = "none";
+    document.getElementById("editOverlay").style.display = "none";
+  }, 260);
+  editingCustomerId = null;
+}
+
+function saveCustomerEdit() {
+  if (!editingCustomerId) return;
+
+  const btn = document.getElementById("editSaveBtn");
+  const msg = document.getElementById("editMsg");
+
+  const companyName = document.getElementById("edit_company_name").value.trim();
+  if (!companyName) {
+    msg.style.color = "#dc2626";
+    msg.textContent = "Company name is required.";
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = "Saving…";
+  msg.textContent = "";
+
+  const payload = {
+    company_name: companyName,
+    industry:     document.getElementById("edit_industry").value.trim(),
+    website:      document.getElementById("edit_website").value.trim(),
+    phone:        document.getElementById("edit_phone").value.trim(),
+    address:      document.getElementById("edit_address").value.trim(),
+    city:         document.getElementById("edit_city").value.trim(),
+    state:        document.getElementById("edit_state").value.trim(),
+    country:      document.getElementById("edit_country").value.trim(),
+    pincode:      document.getElementById("edit_pincode").value.trim(),
+    notes:        document.getElementById("edit_notes").value.trim(),
+  };
+
+  fetch("/admin/customer/" + editingCustomerId + "/edit", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-CSRFToken": csrfToken,
+      "X-Requested-With": "XMLHttpRequest",
+    },
+    credentials: "same-origin",
+    body: JSON.stringify(payload),
+  })
+  .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+  .then(data => {
+    btn.disabled = false;
+    btn.textContent = "Save changes";
+    if (data.error) {
+      msg.style.color = "#dc2626";
+      msg.textContent = "❌ " + data.error;
+      return;
+    }
+    msg.style.color = "#047857";
+    msg.textContent = "✅ Saved successfully.";
+
+    // Update company name in the customer row
+    const custRow = document.getElementById("cust-row-" + editingCustomerId);
+    if (custRow && data.company_name) {
+      const nameEl = custRow.querySelector("div > div[style*='font-weight:600']");
+      if (nameEl) nameEl.textContent = data.company_name;
+      custRow.dataset.search = data.company_name.toLowerCase();
+    }
+    document.getElementById("editPanelTitle").textContent = data.company_name;
+    showToast("✅ Customer updated");
+    setTimeout(() => closeEditPanel(), 1200);
+  })
+  .catch(err => {
+    console.error(err);
+    btn.disabled = false;
+    btn.textContent = "Save changes";
+    msg.style.color = "#dc2626";
+    msg.textContent = "❌ Network error. Please try again.";
+  });
+}
+//  TOAST
+
+function showToast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => t.classList.remove("show"), 3000);
+}
+</script>
+{% endblock %}

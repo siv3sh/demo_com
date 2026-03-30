@@ -1,0 +1,211 @@
+{% extends "main_layout.html" %}
+
+{% block title %}Reports – Support{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/reports.css') }}">
+{% endblock %}
+
+{% block content %}
+
+<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1.5rem;flex-wrap:wrap;gap:1rem;">
+  <h1 style="font-size:1.5rem;font-weight:700;margin:0;">Reports Dashboard</h1>
+  <div style="display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;">
+    <form method="get" action="{{ url_for('reports_download') }}" style="display:flex;gap:0.5rem;align-items:center;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <select name="period" style="padding:0.4rem 0.65rem;border:1px solid var(--border);border-radius:8px;font-size:0.875rem;font-family:inherit;">
+        <option value="weekly">Weekly</option>
+        <option value="monthly" selected>Monthly</option>
+        <option value="6months">6 Months</option>
+        <option value="yearly">Yearly</option>
+      </select>
+      <button type="submit" class="btn btn-primary" style="white-space:nowrap;">⬇ Download PDF</button>
+    </form>
+    <button class="btn btn-ghost" onclick="toggleEmailForm()" style="white-space:nowrap;">✉ Email Report</button>
+  </div>
+</div>
+
+<div id="emailForm" style="display:none;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius,12px);padding:1rem 1.25rem;margin-bottom:1.5rem;">
+  <form method="post" action="{{ url_for('reports_email') }}" style="display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <select name="period" style="padding:0.4rem 0.65rem;border:1px solid var(--border);border-radius:8px;font-size:0.875rem;font-family:inherit;">
+      <option value="weekly">Weekly</option>
+      <option value="monthly" selected>Monthly</option>
+      <option value="6months">6 Months</option>
+      <option value="yearly">Yearly</option>
+    </select>
+    <input type="email" name="email" placeholder="Enter recipient email…" required
+           style="padding:0.4rem 0.75rem;border:1px solid var(--border);border-radius:8px;font-size:0.875rem;font-family:inherit;min-width:220px;">
+    <button type="submit" class="btn btn-primary">Send Report</button>
+    <button type="button" class="btn btn-ghost" onclick="toggleEmailForm()">Cancel</button>
+  </form>
+</div>
+
+<div class="report-cards">
+
+  <div class="report-card">
+    <h3>Total Tickets</h3>
+    <p>{{ status_data.total }}</p>
+  </div>
+
+  <a href="{{ url_for('ticket_list', status='Open') }}" class="report-card open" style="text-decoration:none;color:inherit;cursor:pointer;">
+  <h3>Open</h3>
+  <p>{{ status_data.open }}</p>
+  </a>
+
+  <a href="{{ url_for('ticket_list', status='Pending') }}" class="report-card pending" style="text-decoration:none;color:inherit;cursor:pointer;">
+  <h3>Pending</h3>
+  <p>{{ status_data.pending }}</p>
+  </a>
+
+  <a href="{{ url_for('ticket_list', status='Closed') }}" class="report-card closed" style="text-decoration:none;color:inherit;cursor:pointer;">
+  <h3>Closed</h3>
+  <p>{{ status_data.closed }}</p>
+  </a>
+  <div class="report-card resolution">
+    <h3>Avg Resolution</h3>
+    <p>{{ avg_resolution }} hrs</p>
+  </div>
+
+</div>
+<div style="margin-bottom:1.5rem;">
+  <h2 style="font-size:1.125rem;font-weight:700;margin:0 0 1rem;">
+    SLA Monitoring
+  </h2>
+  <div style="display:flex;gap:40px;flex-wrap:wrap;">
+    <div class="report-card sla-24" id="sla24"
+         style="width:250px;text-align:center;">
+      <h3>Tickets &gt; 24 hrs</h3>
+      <p>{{ sla.older_24 }}</p>
+    </div>
+
+    <div class="report-card sla-48" id="sla48"
+         style="width:250px;text-align:center;">
+      <h3>Tickets &gt; 48 hrs</h3>
+      <p>{{ sla.older_48 }}</p>
+    </div>
+
+    <div class="report-card sla-unassigned" id="slaUnassigned"
+         style="width:250px;text-align:center;">
+      <h3>Unassigned</h3>
+      <p>{{ sla.unassigned }}</p>
+    </div>
+
+  </div>
+</div>
+
+
+<div class="charts-grid">
+
+  <div class="chart-box">
+    <div class="chart-title">
+      <h3>Ticket Trend</h3>
+      <select id="trendFilter">
+        <option value="7" selected >7 Days</option>
+        <option value="14">14 Days</option>
+        <option value="30">1 Month</option>
+        <option value="90">3 Months</option>
+      </select>
+    </div>
+    <canvas id="ticketTrend"></canvas>
+  </div>
+
+  <div class="chart-box">
+    <div class="chart-title">
+      <h3>Issue Distribution</h3>
+      <select id="issueFilter">
+        <option value="7" selected>7 Days</option>
+        <option value="30">1 Month</option>
+        <option value="180">6 Months</option>
+        <option value="365">Yearly</option>
+      </select>
+    </div>
+    <canvas id="issueChart"></canvas>
+  </div>
+
+</div>
+
+<div class="charts-grid">
+
+  <div class="chart-box full">
+    <div class="chart-title">
+      <h3>Tickets by Customer</h3>
+      <select id="customerFilter">
+        <option value="7" selected>7 Days</option>
+        <option value="30">1 Month</option>
+        <option value="180">6 Months</option>
+        <option value="365">Yearly</option>
+        <option value="0">All time</option>
+      </select>
+    </div>
+    <canvas id="customerChart"></canvas>
+  </div>
+
+</div>
+
+
+
+<!-- <div class="charts-grid">
+
+  <div class="chart-box full">
+    <h3>Tickets by Customer</h3>
+    <canvas id="customerChart"></canvas>
+  </div>
+
+</div>-->
+
+
+<div class="agent-table">
+
+  <h3>Agent Performance</h3>
+
+  <table>
+
+    <thead>
+      <tr>
+        <th>Agent</th>
+        <th>Total Tickets</th>
+        <th>Closed</th>
+      </tr>
+    </thead>
+
+    <tbody>
+
+      {% for a in agent_perf %}
+
+      <tr>
+        <td>{{ a.name or a._id or "Unassigned" }}</td>
+        <td>{{ a.tickets }}</td>
+        <td>{{ a.closed }}</td>
+      </tr>
+
+      {% endfor %}
+
+    </tbody>
+
+  </table>
+
+</div>
+<script>
+function toggleEmailForm() {
+  const f = document.getElementById("emailForm");
+  f.style.display = f.style.display === "none" ? "block" : "none";
+}
+</script>
+{% endblock %}
+
+
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+function toggleEmailForm() {
+  const f = document.getElementById("emailForm");
+  f.style.display = f.style.display === "none" ? "block" : "none";
+}
+var trendData = {{ trend | tojson }};
+var issueData = {{ issue_data | tojson }};
+var customerData = {{ customer_data | tojson }};
+</script>
+<script src="{{ url_for('static', filename='js/report_dashboard.js') }}"></script>
+{% endblock %}

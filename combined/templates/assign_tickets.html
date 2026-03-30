@@ -1,0 +1,74 @@
+{% extends "main_layout.html" %}
+{% block title %}Assign Tickets – Support{% endblock %}
+
+{% block content %}
+<h1 class="page-title">Assign Tickets</h1>
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;">
+  <div class="form-card">
+    <h3 style="margin-top:0;">Agents</h3>
+    {% for a in agents %}
+    <div style="display:flex;justify-content:space-between;padding:0.5rem 0;border-bottom:1px solid #eee;">
+      <span>{{ a.name or a.email }} ({{ a.email }})</span>
+      <span>{{ a.open_count or 0 }} open</span>
+    </div>
+    {% else %}
+    <p>No agents found.</p>
+    {% endfor %}
+  </div>
+
+  <div class="form-card">
+    <h3 style="margin-top:0;">Assign Agent(s) To Customer</h3>
+    <form method="post" action="{{ url_for('assign_agent_customer') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-group">
+        <label>Customer</label>
+        <select name="customer_id" required>
+          <option value="">Select customer</option>
+          {% for c in all_customers %}
+          <option value="{{ c._id }}">{{ c.company_name or c.domain or c._id }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Agent(s)</label>
+        <select name="agent_ids" multiple required>
+          {% for a in agents %}
+          <option value="{{ a._id }}">{{ a.name or a.email }}</option>
+          {% endfor %}
+        </select>
+        <p class="hint">Use Cmd/Ctrl click to select multiple agents.</p>
+      </div>
+      <button class="btn btn-primary" type="submit">Assign Customer</button>
+    </form>
+  </div>
+</div>
+
+<div class="form-card" style="margin-top:1rem;">
+  <h3 style="margin-top:0;">Open/Pending Tickets</h3>
+  {% for t in tickets %}
+  <div style="display:grid;grid-template-columns:2fr 1fr auto;gap:0.5rem;align-items:center;padding:0.5rem 0;border-bottom:1px solid #eee;">
+    <div>
+      <div><strong>{{ t._id }}</strong> — {{ t.subject or 'No subject' }}</div>
+      <div style="font-size:0.85rem;color:#666;">
+        {{ t.status }} · {{ t.priority }} ·
+        Assigned: {{ (t._agent_names|join(', ')) if t._agent_names else 'None' }}
+      </div>
+    </div>
+    <form method="post" action="{{ url_for('assign_agent_ticket') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="ticket_id" value="{{ t._id }}">
+      <select name="agent_ids" multiple required>
+        {% for a in agents %}
+        <option value="{{ a._id }}">{{ a.name or a.email }}</option>
+        {% endfor %}
+      </select>
+      <button class="btn btn-ghost" type="submit">Assign</button>
+    </form>
+    <a class="btn btn-primary" href="{{ url_for('ticket_detail', ticket_id=t._id) }}">View</a>
+  </div>
+  {% else %}
+  <p>No open/pending tickets.</p>
+  {% endfor %}
+</div>
+{% endblock %}

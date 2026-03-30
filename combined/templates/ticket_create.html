@@ -1,0 +1,67 @@
+{% extends "main_layout.html" %}
+{% block title %}Create ticket – Support{% endblock %}
+{% block extra_css %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/forms.css') }}">
+{% endblock %}
+{% block content %}
+  <h1 class="page-title">Create ticket</h1>
+  <div class="form-card">
+    {% if not customer_choices %}
+      <p class="empty-state" style="margin:0 0 1rem; color: var(--text-muted); font-size: 0.9375rem;">No customers yet. Customers are added when they first email in.</p>
+    {% endif %}
+    <form method="post" action="{{ url_for('ticket_create') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-group">
+        <label for="customer">Customer (company — email)</label>
+        <select id="customer" required>
+          <option value="">Select customer…</option>
+          {% for opt in customer_choices %}
+            <option value="{{ opt.company_id }}||{{ opt.customer_id }}">{{ opt.label }}</option>
+          {% endfor %}
+        </select>
+        <input type="hidden" name="company_id" id="company_id">
+        <input type="hidden" name="customer_id" id="customer_id">
+      </div>
+      <div class="form-group">
+        <label for="subject">Subject</label>
+        <input type="text" id="subject" name="subject" required placeholder="Brief subject">
+      </div>
+      <div class="form-group">
+        <label for="issue">Issue type</label>
+        <select id="issue" name="issue" onchange="toggleOtherIssue(this.value)">
+          {% for choice in issue_choices %}
+            <option value="{{ choice }}">{{ choice }}</option>
+          {% endfor %}
+          <option value="Other">Other (Type below)…</option>
+        </select>
+      </div>
+
+      <div class="form-group" id="other-issue-group" style="display:none;">
+        <label for="issue_other">Specify Issue Type</label>
+        <input type="text" id="issue_other" name="issue_other" placeholder="e.g. Server Timeout" oninput="validateNewIssue(this.value)">
+        <p id="issue-warning" style="color:#dc2626; font-size:0.75rem; margin-top:0.25rem; display:none;"></p>
+      </div>
+
+      <div class="form-group">
+        <label for="priority">Priority</label>
+        <select id="priority" name="priority">
+          {% for p in priority_choices %}
+            <option value="{{ p }}" {{ 'selected' if p == 'Medium' else '' }}>{{ p }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="body">Initial message</label>
+        <textarea id="body" name="body" required placeholder="First message for this ticket…" class="textarea-120"></textarea>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Create ticket</button>
+        <a href="{{ url_for('ticket_list') }}" class="btn btn-ghost">Cancel</a>
+      </div>
+    </form>
+  </div>
+{% endblock %}
+
+{% block extra_js %}
+  <script src="{{ url_for('static', filename='js/ticket_create.js') }}"></script>
+{% endblock %}
