@@ -1,0 +1,109 @@
+{% extends "main_layout.html" %}
+{% block title %}Tickets – Support{% endblock %}
+{% block extra_css %}
+<style>
+.filters-wrap { display:flex; align-items:center; gap:0.5rem; margin-bottom:1.5rem; flex-wrap:wrap; }
+.filter-label { font-size:0.875rem; font-weight:500; color:var(--text-muted); }
+.filters { display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap; }
+.filter-domain select { padding:0.45rem 0.65rem; border-radius:10px; border:1px solid var(--border); font-family:inherit; font-size:0.875rem; background:var(--surface); cursor:pointer; }
+.btn-ghost.active { background:var(--border); color:var(--text); }
+.ticket-domain { font-size:0.75rem; background:rgba(31, 95, 139, 0.10); color:var(--primary); padding:0.2rem 0.5rem; border-radius:999px; border:1px solid rgba(31, 95, 139, 0.18); }
+.ticket-customer { font-size:0.8125rem; color:var(--text-muted); }
+.card-list { display:flex; flex-direction:column; gap:0.75rem; }
+.ticket-card { background:var(--surface); border-radius:var(--radius); box-shadow:var(--shadow); border:1px solid var(--border); padding:1rem 1.25rem; display:grid; grid-template-columns:auto 1fr auto auto; align-items:center; gap:1rem; text-decoration:none; color:inherit; transition:box-shadow .15s,border-color .15s; }
+.ticket-card:hover { box-shadow:var(--shadow-md); border-color:#cbd5e1; }
+.ticket-id { font-weight:600; font-size:0.9375rem; }
+.ticket-subject { font-size:0.9375rem; margin:0; }
+.ticket-meta { font-size:0.8125rem; color:var(--text-muted); margin-top:0.25rem; }
+.badge-at-risk { background:#fee2e2; color:#dc2626; box-shadow:0 0 8px rgba(220, 38, 38, 0.4); animation: pulse 2s infinite; }
+@keyframes pulse { 0% {box-shadow: 0 0 0 0 rgba(220,38,38,0.4);} 70% {box-shadow: 0 0 0 6px rgba(220,38,38,0);} 100% {box-shadow: 0 0 0 0 rgba(220,38,38,0);} }
+.ticket-card .actions { margin-left:auto; }
+.empty-state { text-align:center; padding:3rem 2rem; background:var(--surface); border-radius:var(--radius); border:1px dashed var(--border); }
+.empty-state p { margin:0; color:var(--text-muted); }
+.empty-state .empty-title { font-weight:600; color:var(--text); margin-bottom:0.5rem; }
+.pagination { display:flex; align-items:center; gap:1rem; margin-top:1.5rem; font-size:0.875rem; color:var(--text-muted); }
+.spam-link { margin-left:0.5rem; color:#991b1b; border:1px solid #fca5a5; }
+.spam-link:hover { background:#fef2f2; }
+</style>
+{% endblock %}
+{% block content %}
+<h1 class="page-title">Tickets</h1>
+{% set _endpoint = list_endpoint or 'ticket_list' %}
+<div class="filters-wrap">
+  <span class="filter-label">Filter:</span>
+  <div class="filters">
+    <a href="{{ url_for(_endpoint) }}"
+      class="btn btn-ghost {{ 'active' if request.endpoint == _endpoint and not request.args.get('status') and not request.args.get('domain') else '' }}">All</a>
+    <a href="{{ url_for(_endpoint, status='Open') }}"
+      class="btn btn-ghost {{ 'active' if request.args.get('status') == 'Open' and request.endpoint == _endpoint else '' }}">Open</a>
+    <a href="{{ url_for(_endpoint, status='Pending') }}"
+      class="btn btn-ghost {{ 'active' if request.args.get('status') == 'Pending' and request.endpoint == _endpoint else '' }}">Pending</a>
+    <a href="{{ url_for(_endpoint, status='Closed') }}"
+      class="btn btn-ghost {{ 'active' if request.args.get('status') == 'Closed' and request.endpoint == _endpoint else '' }}">Closed</a>
+    <form method="get" class="filter-domain" action="{{ url_for('ticket_list') }}">
+      {% if request.args.get('status') %}<input type="hidden" name="status" value="{{ request.args.get('status') }}">{% endif %}
+      <select name="domain" onchange="this.form.submit()">
+        <option value="">Customers</option>
+        {% for d in domains %}
+          <option value="{{ d }}" {{ 'selected' if request.args.get('domain') == d else '' }}>
+            {{ customer_name_map.get(d, d) }}
+          </option>
+        {% endfor %}
+      </select>
+    </form>
+    {% if session.get('role') in ['admin', 'agent'] %}
+    <a href="{{ url_for('ticket_spam_list') }}"
+       class="btn btn-ghost spam-link {{ 'active' if request.endpoint == 'ticket_spam_list' else '' }}">Spam</a>
+    {% endif %}
+  </div>
+</div>
+
+{% if not tickets %}
+<div class="empty-state">
+  <p class="empty-title">No tickets yet</p>
+  <p>New support requests will appear here when customers email in.</p>
+  <p>You can also send an email to your support address or create a ticket above.</p>
+</div>
+{% else %}
+<div class="card-list">
+  {% for t in tickets %}
+  <a href="{{ url_for('ticket_detail', ticket_id=t._id) }}" class="ticket-card">
+    <span class="ticket-id">{{ t._id }}</span>
+    <div>
+      <p class="ticket-subject">{{ (t.subject or 'No subject')[:60] }}{% if (t.subject or '')|length > 60 %}…{% endif %}
+      </p>
+      <p class="ticket-meta">
+        {% if t._customer_info %}<span class="ticket-customer">{{ t._customer_info.company_name or
+          t._customer_info.domain or '—' }}</span>{% if t._customer_info.domain %} <span class="ticket-domain">{{
+          t._customer_info.domain }}</span>{% endif %} · {% endif %}{{ t.issue or '—' }} · {{ t.updated_at.strftime('%b
+        %d, %H:%M') if t.updated_at else '—' }}
+      </p>
+    </div>
+    <div>
+      <span class="badge badge-{{ (t.status or 'Open')|lower }}">{{ t.status or 'Open' }}</span>
+      <span class="badge badge-{{ (t.priority or 'medium')|lower }}">{{ t.priority or 'Medium' }}</span>
+      {% if t.escalation_status == 'At Risk' %}
+      <span class="badge badge-at-risk">AT RISK</span>
+      {% endif %}
+    </div>
+    <div class="actions">
+      <span class="btn btn-primary">View</span>
+    </div>
+  </a>
+  {% endfor %}
+</div>
+{% if total_pages > 1 %}
+<div class="pagination">
+  <span class="page-info">Page {{ page }} of {{ total_pages }} ({{ total }} tickets)</span>
+  {% if page > 1 %}
+  <a href="{{ url_for(_endpoint, page=page-1, status=request.args.get('status'), domain=request.args.get('domain')) }}"
+    class="btn btn-ghost">Previous</a>
+  {% endif %}
+  {% if page < total_pages %} <a
+    href="{{ url_for(_endpoint, page=page+1, status=request.args.get('status'), domain=request.args.get('domain')) }}"
+    class="btn btn-ghost">Next</a>
+    {% endif %}
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}

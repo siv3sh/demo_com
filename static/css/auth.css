@@ -1,0 +1,105 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  font-family: 'Inter', system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+  margin: 0;
+  background: #f8fafc;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.login-card,
+.card {
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .08);
+  border: 1px solid #e2e8f0;
+  padding: 2rem;
+  width: 100%;
+  max-width: 360px;
+}
+
+.login-card h1,
+.card h1 {
+  font-size: 1.25rem;
+  margin: 0 0 1.5rem;
+  color: #0f172a;
+}
+
+.flash {
+  padding: 0.875rem 1rem;
+  border-radius: 8px;
+  margin-bottom: 1rem;
+  font-size: 0.875rem;
+  border: 1px solid transparent;
+}
+
+.flash.error {
+  background: #fef2f2;
+  color: #b91c1c;
+  border-color: #fecaca;
+}
+
+.flash.success {
+  background: #ecfdf5;
+  color: #047857;
+  border-color: #a7f3d0;
+}
+
+label {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 500;
+  margin-bottom: 0.25rem;
+  color: #334155;
+}
+
+input {
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  font-size: 0.9375rem;
+  margin-bottom: 1rem;
+}
+
+input:focus {
+  outline: none;
+  border-color: #1F5F8B;
+  box-shadow: 0 0 0 3px rgba(31, 95, 139, .16);
+}
+
+button {
+  width: 100%;
+  padding: 0.625rem;
+  background: #FF7A00;
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background .2s;
+}
+
+button:hover {
+  background: #e56e00;
+}
+
+.forgot-link,
+a {
+  font-size: 0.875rem;
+  color: #FF7A00;
+  text-decoration: none;
+}
+
+.forgot-link:hover,
+a:hover {
+  text-decoration: underline;
+}

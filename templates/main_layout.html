@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="generator" content="Support Ticket System">
+  <title>{% block title %}Support{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+    rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  {% block extra_css %}{% endblock %}
+</head>
+
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="brand">
+        <img class="brand-logo" src="{{ url_for('static', filename='img/idea-elan-logo.png') }}" alt="Idea Elan">
+      </div>
+      <nav>
+        <a href="{{ url_for('ticket_list') }}"
+          class="{{ 'active' if request.endpoint == 'ticket_list' and not request.args.get('status') and not request.args.get('domain') else '' }}">All
+          tickets</a>
+        {% if ((session.get('role') or '')|lower) == 'agent' %}
+        <a href="{{ url_for('ticket_my_list') }}"
+          class="{{ 'active' if request.endpoint == 'ticket_my_list' else '' }}">My
+          assigned tickets</a>
+        {% endif %}
+        <!--<a href="{{ url_for('ticket_list', status='Open') }}"
+          class="{{ 'active' if request.endpoint == 'ticket_list' and request.args.get('status') == 'Open' else '' }}">Open</a>-->
+        {% if session.get('role') in ('admin', 'agent') %}
+        <a href="{{ url_for('ticket_create') }}"
+          class="{{ 'active' if request.endpoint == 'ticket_create' else '' }}">Create ticket</a>
+        {% endif %}
+        {% if session.get('role') == 'admin' %}
+        <a href="{{ url_for('user_list') }}"
+          class="{{ 'active' if request.endpoint in ('user_list', 'user_create') else '' }}">Create Users</a>
+        {% if session.get('role') == 'admin' %}
+        <a href="{{ url_for('assign_customers_page') }}"
+          class="{{ 'active' if request.endpoint == 'assign_customers_page' else '' }}">
+          Customers</a>
+        {% endif %}
+        <a href="{{ url_for('report_dashboard') }}"
+          class="{{ 'active' if request.endpoint == 'report_dashboard' else '' }}">Reports</a>
+        {% endif %}
+        <a href="{{ url_for('profile') }}"
+          class="{{ 'active' if request.endpoint in ('profile', 'profile_change_password') else '' }}">Profile</a>
+      </nav>
+      {% if session.get('user_id') %}
+      <div class="sidebar-user">
+        <span class="sidebar-user-name">{{ session.get('user_name') or session.get('user_email') }}</span>
+        <span class="sidebar-user-role">{{ (session.get('role') or 'agent')|title }}</span>
+        <a href="{{ url_for('logout') }}" class="sidebar-logout">Log out</a>
+      </div>
+      {% endif %}
+    </aside>
+    <main class="main">
+      {% for category, message in get_flashed_messages(with_categories=true) %}
+      <div class="flash {{ category }}">{{ message }}</div>
+      {% endfor %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+  {% block extra_js %}{% endblock %}
+</body>
+
+</html>

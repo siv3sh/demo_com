@@ -1,0 +1,64 @@
+{% extends "main_layout.html" %}
+{% block title %}Spam Tickets – Support{% endblock %}
+{% block extra_css %}
+<style>
+.ticket-domain { font-size:0.75rem; background:#fee2e2; color:#991b1b; padding:0.2rem 0.5rem; border-radius:6px; }
+.card-list { display:flex; flex-direction:column; gap:0.75rem; }
+.ticket-card { background:var(--surface); border-radius:var(--radius); box-shadow:var(--shadow); border:1px solid var(--border); padding:1rem 1.25rem; display:grid; grid-template-columns:auto 1fr auto auto; align-items:center; gap:1rem; text-decoration:none; color:inherit; transition:box-shadow .15s,border-color .15s; }
+.ticket-card:hover { box-shadow:var(--shadow-md); border-color:#fca5a5; }
+.ticket-id { font-weight:600; font-size:0.9375rem; }
+.ticket-subject { font-size:0.9375rem; margin:0; }
+.ticket-meta { font-size:0.8125rem; color:var(--text-muted); margin-top:0.25rem; }
+.badge-ignore { background:#fee2e2; color:#991b1b; }
+.empty-state { text-align:center; padding:3rem 2rem; background:var(--surface); border-radius:var(--radius); border:1px dashed var(--border); }
+.pagination { display:flex; align-items:center; gap:1rem; margin-top:1.5rem; font-size:0.875rem; color:var(--text-muted); }
+.spam-help { color:var(--text-muted); margin-bottom:1.5rem; }
+</style>
+{% endblock %}
+{% block content %}
+<h1 class="page-title">Spam / Ignored Tickets</h1>
+<p class="spam-help">Tickets marked with "Ignore" priority are moved here to keep the main list clean.</p>
+
+{% if not tickets %}
+<div class="empty-state">
+  <p class="empty-title">No spam tickets</p>
+  <p>Good news! No tickets have been marked as spam yet.</p>
+</div>
+{% else %}
+<div class="card-list">
+  {% for t in tickets %}
+  <a href="{{ url_for('ticket_detail', ticket_id=t._id) }}" class="ticket-card">
+    <span class="ticket-id">{{ t._id }}</span>
+    <div>
+      <p class="ticket-subject">{{ (t.subject or 'No subject')[:60] }}{% if (t.subject or '')|length > 60 %}…{% endif %}</p>
+      <p class="ticket-meta">
+        {% if t._customer_info %}
+          <span style="font-weight:500;">{{ t._customer_info.company_name or t._customer_info.domain or '—' }}</span>
+          · 
+        {% endif %}
+        {{ t.issue or '—' }} · {{ t.updated_at.strftime('%b %d, %H:%M') if t.updated_at else '—' }}
+      </p>
+    </div>
+    <div>
+      <span class="badge badge-ignore">Ignore</span>
+    </div>
+    <div class="actions">
+      <span class="btn btn-ghost">View</span>
+    </div>
+  </a>
+  {% endfor %}
+</div>
+
+{% if total_pages > 1 %}
+<div class="pagination">
+  <span class="page-info">Page {{ page }} of {{ total_pages }} ({{ total }} tickets)</span>
+  {% if page > 1 %}
+  <a href="{{ url_for('ticket_spam_list', page=page-1) }}" class="btn btn-ghost">Previous</a>
+  {% endif %}
+  {% if page < total_pages %}
+  <a href="{{ url_for('ticket_spam_list', page=page+1) }}" class="btn btn-ghost">Next</a>
+  {% endif %}
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,28 @@
+# ─────────────────────────────────────────────────────────────
+# Support Ticket System — Python Dependencies
+# Python 3.11+ required
+# Install: pip install -r requirements.txt
+# ─────────────────────────────────────────────────────────────
+
+# Flask core
+flask>=3.0.0
+flask-wtf>=1.2.0
+flask-limiter>=3.5.0
+
+# MongoDB driver
+pymongo>=4.6.0
+
+# Authentication & Security
+werkzeug>=3.0.0
+
+# Google APIs — Chat bot + Gemini AI
+google-auth>=2.27.0
+google-auth-oauthlib>=1.2.0
+google-generativeai>=0.8.0
+
+# PDF Report generation
+reportlab>=4.1.0
+matplotlib>=3.8.0
+
+# Environment variables
+python-dotenv>=1.0.0

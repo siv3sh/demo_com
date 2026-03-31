@@ -1,0 +1,556 @@
+{% extends "main_layout.html" %}
+{% block title %}{{ ticket._id }} – Support{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/ticket_detail.css') }}">
+{% endblock %}
+
+{% block extra_js %}
+{% if can_suggest_reply|default(false) %}
+<script src="{{ url_for('static', filename='js/ticket_detail.js') }}"></script>
+{% endif %}
+<script src="{{ url_for('static', filename='js/related_tickets.js') }}"></script>
+{% if session.get('role') == 'admin' %}
+<script>
+// Flask-WTF CSRF protection expects the token in request headers for JSON POSTs.
+const csrfToken = "{{ csrf_token() }}";
+
+let selectedAgentIds = [];   // multiple selection
+let panelTicketId    = null;
+let allPanelAgents   = [];
+let allPanelCustomers = [];
+let currentAssignedAgentIds = []; 
+
+// ── OPEN / CLOSE PANEL ────────────────────────────────────────────────────
+function openAssignPanel(ticketId) {
+  panelTicketId = ticketId;
+  document.getElementById("panelTicketId").textContent = ticketId;
+  const overlay = document.getElementById("assignOverlay");
+  const panel = document.getElementById("assignPanel");
+  overlay.classList.add("is-open");
+  overlay.setAttribute("aria-hidden", "false");
+  panel.classList.add("is-open");
+  panel.setAttribute("aria-hidden", "false");
+  panel.classList.remove("slide-in");
+  void panel.offsetWidth;
+  requestAnimationFrame(() => panel.classList.add("slide-in"));
+  loadPanelAgents();
+  loadPanelCurrentAgents(ticketId);
+  loadPanelCustomers();
+}
+
+function closeAssignPanel() {
+  const panel = document.getElementById("assignPanel");
+  const overlay = document.getElementById("assignOverlay");
+  panel.classList.remove("slide-in");
+  setTimeout(() => {
+    panel.classList.remove("is-open");
+    panel.setAttribute("aria-hidden", "true");
+    overlay.classList.remove("is-open");
+    overlay.setAttribute("aria-hidden", "true");
+  }, 260);
+  clearPanelSelection();
+}
+
+// ── MULTI-SELECT AGENTS ───────────────────────────────────────────────────
+function togglePanelAgent(id, name, rowEl) {
+  const idx = selectedAgentIds.indexOf(id);
+  if (idx === -1) {
+    selectedAgentIds.push(id);
+    rowEl.classList.add("panel-selected");
+  } else {
+    selectedAgentIds.splice(idx, 1);
+    rowEl.classList.remove("panel-selected");
+  }
+  updateSelectionBar();
+}
+
+function updateSelectionBar() {
+  const bar   = document.getElementById("panelSelectedBar");
+  const label = document.getElementById("panelSelName");
+  if (selectedAgentIds.length === 0) {
+    bar.classList.remove("is-visible");
+    return;
+  }
+  bar.classList.add("is-visible");
+  const names = selectedAgentIds.map(id => {
+    const a = allPanelAgents.find(x => x._id === id);
+    return a ? a.name : id;
+  });
+  label.textContent = names.join(", ");
+}
+
+function clearPanelSelection() {
+  selectedAgentIds = [];
+  document.querySelectorAll(".panel-agent-row").forEach(r => r.classList.remove("panel-selected"));
+  document.getElementById("panelSelectedBar").classList.remove("is-visible");
+}
+
+// Compatibility alias (Lokesh markup calls clearPanelAgent()).
+function clearPanelAgent() {
+  clearPanelSelection();
+}
+
+// ── LOAD AGENTS ───────────────────────────────────────────────────────────
+function loadPanelAgents() {
+  fetch("/admin/ticket-assign-data")
+    .then(r => r.json())
+    .then(data => {
+      allPanelAgents = data.agents || [];
+      renderPanelAgents(allPanelAgents);
+    });
+}
+
+function renderPanelAgents(agentList) {
+  const el = document.getElementById("panelAgentList");
+  if (!agentList.length) {
+    el.innerHTML = '<div class="panel-list-placeholder">No agents found.</div>';
+    return;
+  }
+  el.innerHTML = agentList.map(a => {
+    const isSelected = selectedAgentIds.includes(a._id);
+    const isAlreadyAssigned = currentAssignedAgentIds.includes(a._id);
+    const onclick = isAlreadyAssigned
+      ? ""
+      : `onclick='togglePanelAgent(${JSON.stringify(a._id)}, ${JSON.stringify(a.name || "")}, this)'`;
+    const badge = isAlreadyAssigned
+      ? `<span class="panel-pill-assigned">Assigned</span>`
+      : "";
+    return `
+    <div class="panel-agent-row ${isSelected ? 'panel-selected' : ''} ${isAlreadyAssigned ? 'panel-already-assigned' : ''}"
+         data-id="${a._id}"
+         ${onclick}>
+      <div class="panel-avatar panel-avatar--customer">
+        ${(a.name || a.email || "?")[0].toUpperCase()}
+      </div>
+      <div class="panel-agent-main">
+        <div class="panel-agent-name">${a.name || "—"}</div>
+        <div class="panel-agent-email">${a.email}</div>
+      </div>
+      ${badge}
+      <div class="panel-agent-stats">
+        <div class="panel-agent-count">${a.open_count}</div>
+        <div class="panel-agent-count-label">open</div>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+function filterPanelAgents() {
+  const q = document.getElementById("panelAgentSearch").value.toLowerCase();
+  renderPanelAgents(allPanelAgents.filter(a =>
+    (a.name + " " + a.email).toLowerCase().includes(q)
+  ));
+}
+
+// ── CURRENT ASSIGNED AGENTS ON TICKET ─────────────────────────────────────
+function loadPanelCurrentAgents(ticketId) {
+  const el = document.getElementById("panelCurrentAgents");
+  el.innerHTML = '<div class="panel-list-placeholder panel-list-placeholder--sm">Loading...</div>';
+  fetch("/admin/agent-tickets-for/" + ticketId)
+    .then(r => r.json())
+    .then(data => {
+      const assigned = data.agents || [];
+      currentAssignedAgentIds = assigned.map(a => a._id);
+      renderPanelAgents(allPanelAgents);
+      if (!assigned.length) {
+        el.innerHTML = '<div class="panel-list-placeholder panel-list-placeholder--sm">No agents assigned yet.</div>';
+        return;
+      }
+      el.innerHTML = assigned.map(a => `
+        <div class="panel-current-row">
+          <div class="panel-current-row__left">
+            <div class="panel-avatar panel-avatar--support">
+              ${(a.name || "?")[0].toUpperCase()}
+            </div>
+            <div>
+              <div class="panel-agent-name">${a.name}</div>
+              <div class="panel-agent-email">${a.email}</div>
+            </div>
+          </div>
+          <button type="button" class="panel-btn-remove" onclick="panelUnassignAgent('${a._id}', this)">
+            Remove
+          </button>
+        </div>`).join("");
+    });
+}
+
+// ── ASSIGN TICKET (multiple agents) ──────────────────────────────────────
+function panelAssignTicket() {
+  if (selectedAgentIds.length === 0) {
+    showPanelToast("Select at least one agent first");
+    return;
+  }
+  const btn = document.getElementById("panelAssignBtn");
+  btn.disabled = true;
+  btn.textContent = "Assigning...";
+
+  fetch("/admin/assign-agent-ticket", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Requested-With": "XMLHttpRequest",
+      "X-CSRFToken": csrfToken,
+      "X-CSRF-Token": csrfToken,
+    },
+    credentials: "same-origin",
+    body: JSON.stringify({ ticket_id: panelTicketId, agent_ids: selectedAgentIds })
+  })
+  .then(r => r.json())
+  .then(data => {
+    btn.disabled = false;
+    btn.textContent = "Assign selected agents";
+    if (data.error) { showPanelToast("Error: " + data.error); return; }
+
+    const names = selectedAgentIds.map(id => {
+      const a = allPanelAgents.find(x => x._id === id);
+      return a ? a.name : id;
+    }).join(", ");
+    showPanelToast("Assigned to " + names);
+    clearPanelSelection();
+    loadPanelCurrentAgents(panelTicketId);
+    loadPanelAgents(); // refresh open counts
+  })
+  .catch(() => {
+    btn.disabled = false;
+    btn.textContent = "Assign selected agents";
+    showPanelToast("Network error.");
+  });
+}
+
+function panelUnassignAgent(agentId, btn) {
+  /*if (!confirm("Remove this agent from the ticket?")) return;*/
+  btn.disabled = true;
+  fetch("/admin/unassign-agent-ticket", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Requested-With": "XMLHttpRequest",
+      "X-CSRFToken": csrfToken,
+      "X-CSRF-Token": csrfToken,
+    },
+    credentials: "same-origin",
+    body: JSON.stringify({ ticket_id: panelTicketId, agent_id: agentId })
+  })
+  .then(r => r.json())
+  .then(data => {
+    if (data.error) { showPanelToast("Error: " + data.error); btn.disabled = false; return; }
+    const row = btn.closest(".panel-current-row");
+    if (row) row.remove();
+    showPanelToast("Agent removed");
+    // Re-render agent list so removed agent becomes selectable again
+    loadPanelCurrentAgents(panelTicketId);
+  });
+}
+
+// ── CUSTOMERS SECTION ─────────────────────────────────────────────────────
+function loadPanelCustomers() {
+  fetch("/admin/all-customers-data")
+    .then(r => r.json())
+    .then(data => {
+      allPanelCustomers = data.customers || [];
+      renderPanelCustomers(allPanelCustomers);
+    });
+}
+
+function renderPanelCustomers(custList) {
+  const el = document.getElementById("panelCustomerList");
+  if (!custList.length) {
+    el.innerHTML = '<div class="panel-list-placeholder panel-list-placeholder--sm">No customers found.</div>';
+    return;
+  }
+  el.innerHTML = custList.map(c => {
+    const agentNames = (c.agent_names || []).join(", ");
+    const assignedHtml = agentNames
+      ? `<span class="text-assignee">Assigned: ${agentNames}</span>`
+      : `<span class="text-unassigned">Unassigned</span>`;
+    return `
+    <div class="panel-customer-block">
+      <div class="panel-customer-row">
+        <div class="panel-customer-info">
+          <div class="panel-customer-name">${c.company_name}</div>
+          <div class="panel-customer-domain">
+            ${c.domain || "—"}
+          </div>
+          <div class="panel-customer-assign-note">${assignedHtml}</div>
+        </div>
+        <button type="button" class="btn-panel-assign" onclick="panelAssignCustomer('${c._id}', this)">
+          ${agentNames ? 'Add agent' : 'Assign'}
+        </button>
+      </div>
+      ${c.assigned_agents && c.assigned_agents.length ? `
+      <div class="panel-tag-row">
+        ${(c.agent_names || []).map((name, i) => `
+          <span class="panel-tag">
+            ${name}
+            <button type="button" class="panel-tag-remove" onclick="panelUnassignCustomerAgent('${c._id}', '${(c.assigned_agents||[])[i]}', this)">Remove</button>
+          </span>`).join("")}
+      </div>` : ''}
+    </div>`;
+  }).join("");
+}
+
+function filterPanelCustomers() {
+  const q = document.getElementById("panelCustomerSearch").value.toLowerCase();
+  renderPanelCustomers(allPanelCustomers.filter(c =>
+    (c.company_name + " " + (c.domain || "")).toLowerCase().includes(q)
+  ));
+}
+
+function panelAssignCustomer(customerId, btn) {
+  if (selectedAgentIds.length === 0) {
+    showPanelToast("Select at least one agent first");
+    return;
+  }
+  btn.disabled = true;
+  btn.textContent = "...";
+  fetch("/admin/assign-agent-customer-ui", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Requested-With": "XMLHttpRequest",
+      "X-CSRFToken": csrfToken,
+      "X-CSRF-Token": csrfToken,
+    },
+    credentials: "same-origin",
+    body: JSON.stringify({ customer_id: customerId, agent_ids: selectedAgentIds })
+  })
+  .then(r => r.json())
+  .then(data => {
+    btn.disabled = false;
+    if (data.error) {
+      btn.textContent = "Assign";
+      showPanelToast("Error: " + data.error);
+      return;
+    }
+    const names = selectedAgentIds.map(id => {
+      const a = allPanelAgents.find(x => x._id === id);
+      return a ? a.name : id;
+    }).join(", ");
+    showPanelToast(data.customer_name + " assigned to " + names);
+    loadPanelCustomers(); // reload to show updated agent tags
+  })
+  .catch(() => {
+    btn.disabled = false;
+    btn.textContent = "Assign";
+    showPanelToast("Network error.");
+  });
+}
+
+function panelUnassignCustomerAgent(customerId, agentId, btn) {
+  btn.disabled = true;
+  fetch("/admin/unassign-agent-customer", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Requested-With": "XMLHttpRequest",
+      "X-CSRFToken": csrfToken,
+      "X-CSRF-Token": csrfToken,
+    },
+    credentials: "same-origin",
+    body: JSON.stringify({ customer_id: customerId, agent_id: agentId })
+  })
+  .then(r => r.json())
+  .then(data => {
+    if (data.error) { showPanelToast("Error: " + data.error); btn.disabled = false; return; }
+    showPanelToast("Agent removed from customer");
+    loadPanelCustomers();
+  });
+}
+
+// ── TOAST ─────────────────────────────────────────────────────────────────
+function showPanelToast(msg) {
+  const t = document.getElementById("panelToast");
+  t.textContent = msg;
+  t.style.opacity = "1";
+  setTimeout(() => t.style.opacity = "0", 3000);
+}
+
+</script>
+{% endif %}
+{% endblock %}
+{% block content %}
+<div class="back">
+  <a href="{{ url_for('ticket_list') }}" class="btn btn-ghost">← Back to tickets</a>
+</div>
+
+{% if ticket.escalation_status == 'At Risk' %}
+<div class="ticket-risk-banner" role="alert">
+  <div class="ticket-risk-banner__icon" aria-hidden="true">!</div>
+  <div>
+    <h3 class="ticket-risk-banner__title">AT RISK: Escalated by AI</h3>
+    <p class="ticket-risk-banner__text">The AI has flagged this ticket due to high frustration or excessive delays. Reason: <strong class="ticket-risk-banner__reason">{{ ticket.escalation_reason or 'Frustration detected' }}</strong></p>
+  </div>
+</div>
+{% endif %}
+
+<div class="ticket-header">
+  <div class="ticket-header-top">
+    <h1>{{ ticket._id }}</h1>
+    <span class="badge badge-{{ (ticket.status or 'open')|lower }}">{{ ticket.status or 'Open' }}</span>
+    <span class="badge badge-{{ (ticket.priority or 'medium')|lower }}">{{ ticket.priority or 'Medium' }}</span>
+    {% if ticket.escalation_status == 'At Risk' %}
+    <span class="badge badge-at-risk">AT RISK</span>
+    {% endif %}
+    {% if can_change_status|default(true) %}
+    <form method="post" action="{{ url_for('ticket_update_status', ticket_id=ticket._id) }}" class="status-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <select name="status" onchange="this.form.submit()">
+        <option value="Open" {{ 'selected' if (ticket.status or 'Open' )=='Open' else '' }}>Open</option>
+        <option value="Pending" {{ 'selected' if (ticket.status or '' )=='Pending' else '' }}>Pending</option>
+        <option value="Closed" {{ 'selected' if (ticket.status or '' )=='Closed' else '' }}>Closed</option>
+      </select>
+    </form>
+    {% endif %}
+    {% if session.get('role') == 'admin' %}
+    <button type="button" class="btn btn-primary btn-compact ticket-toolbar-btn" onclick="openAssignPanel('{{ ticket._id }}')">
+      Assign
+    </button>
+    {% endif %}
+    {% if session.get('role') == 'admin' or session.get('role') == 'agent' %}
+    <div class="ticket-related-wrap">
+      <button type="button" class="btn btn-ai btn-compact ticket-toolbar-btn" onclick="toggleRelatedPanel()"
+        title="Finds similar tickets using AI-assisted similarity search"
+        aria-label="Related tickets, AI-powered similarity search">
+        <span class="btn-ai__icon material-symbols-outlined" aria-hidden="true">auto_awesome</span>
+        <span class="btn-ai__text">
+          <span class="btn-ai__title">Related tickets</span>
+        </span>
+        <span class="btn-ai__badge" aria-hidden="true">AI</span>
+      </button>
+      <div id="relatedDropdown" class="ticket-related-dropdown" role="menu" aria-label="Related tickets scope">
+        <button type="button" class="ticket-related-dropdown__item" onclick="fetchRelated('domain')">Same Domain</button>
+        <button type="button" class="ticket-related-dropdown__item" onclick="fetchRelated('all')">All Tickets</button>
+      </div>
+    </div>
+    <form method="post" action="{{ url_for('ticket_toggle_ignore', ticket_id=ticket._id) }}" class="ticket-ignore-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% if ticket.priority == 'Ignore' %}
+        <button type="submit" class="btn btn-ghost btn-compact btn-success-outline">Move to Inbox</button>
+      {% else %}
+        <button type="submit" class="btn btn-ghost btn-compact btn-danger-outline">Mark as Spam</button>
+      {% endif %}
+    </form>
+    {% endif %}
+  </div>
+  <p class="subject">{{ ticket.subject or '—' }}</p>
+  
+  <!-- Related Tickets Modal -->
+  <div id="recommendationModal" class="related-modal" aria-hidden="true">
+    <div class="related-modal__dialog" role="dialog" aria-labelledby="relatedModalTitle">
+      <div class="related-modal__header">
+        <strong id="relatedModalTitle" class="related-modal__title">Related Ticket Suggestions</strong>
+        <button type="button" class="related-modal__close" onclick="closeRelatedModal()">Close</button>
+      </div>
+      <div id="relatedList" class="related-modal__body">
+      </div>
+      <div class="related-modal__footer">
+        <button type="button" onclick="closeRelatedModal()" class="btn btn-ghost">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <p class="meta">
+    <strong>Issue:</strong> {{ ticket.issue or '—' }}
+    {% if customer_info %}
+    · <strong>Customer:</strong> {{ customer_info.company_name or '—' }}
+    {% if customer_info.domain %}<span class="badge badge-domain">{{ customer_info.domain }}</span>{% endif %}
+    · <a href="mailto:{{ customer_info.email }}">{{ customer_info.email }}</a>
+    {% endif %}
+  </p>
+</div>
+
+<p class="section-title">Conversation</p>
+<div class="thread">
+  {% for c in comments %}
+  <div class="comment {{ 'support' if c.from_support else 'customer' }}">
+    <div class="comment-avatar">{{ 'S' if c.from_support else 'C' }}</div>
+    <div class="comment-body">
+      <div class="who">{{ 'Support' if c.from_support else 'Customer' }}</div>
+      <div class="time">{{ c.created_at.strftime('%b %d, %Y at %H:%M') if c.created_at else '—' }}</div>
+      <div class="body">{{ c.body or '—' }}</div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+{% if can_reply|default(true) %}
+<div class="reply-box">
+  <h3>Reply to customer</h3>
+  <p class="hint">Your reply will be sent by email and saved to this ticket.</p>
+  <form method="post" action="{{ url_for('ticket_reply', ticket_id=ticket._id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <textarea name="body" id="reply-body" placeholder="Type your reply..." required></textarea>
+    <div>
+      <button type="submit" class="btn btn-primary">Send reply</button>
+      {% if can_suggest_reply|default(false) %}
+      <button type="button" class="btn btn-ai" id="suggest-reply-btn"
+        data-suggest-url="{{ url_for('ticket_suggest_reply', ticket_id=ticket._id) }}"
+        title="Generates a draft reply with AI — always review before sending"
+        aria-label="Suggest reply, AI-generated draft">
+        <span class="btn-ai__icon material-symbols-outlined" aria-hidden="true">edit_note</span>
+        <span class="btn-ai__text">
+          <span class="btn-ai__title">Suggest reply</span>
+          <span class="btn-ai__micro">AI draft — edit before send</span>
+        </span>
+        <span class="btn-ai__badge" aria-hidden="true">AI</span>
+      </button>
+      {% endif %}
+    </div>
+    <p class="suggest-msg" id="suggest-msg" aria-live="polite"></p>
+  </form>
+</div>
+{% if session.get('role') == 'admin' %}
+
+<div id="assignOverlay" class="assign-overlay" onclick="closeAssignPanel()" aria-hidden="true"></div>
+
+<div id="assignPanel" class="assign-panel" aria-hidden="true">
+
+  <div class="assign-panel__header">
+    <div>
+      <div class="assign-panel__header-kicker">Assigning</div>
+      <div class="assign-panel__title" id="panelTicketId">—</div>
+    </div>
+    <button type="button" class="assign-panel__close" onclick="closeAssignPanel()">Close</button>
+  </div>
+
+  <div id="panelSelectedBar" class="panel-selected-bar">
+    <div class="panel-selected-bar__label">Selected agent</div>
+    <div class="panel-selected-bar__row">
+      <span class="panel-selected-bar__names" id="panelSelName">—</span>
+      <button type="button" class="panel-selected-bar__clear" onclick="clearPanelAgent()">Clear</button>
+    </div>
+  </div>
+
+  <div class="panel-section">
+    <div class="panel-section__label">Agents</div>
+    <input id="panelAgentSearch" class="panel-search" type="search" placeholder="Search agent..." autocomplete="off" oninput="filterPanelAgents()">
+    <div id="panelAgentList" class="panel-list">
+      <div class="panel-list-placeholder">Loading...</div>
+    </div>
+  </div>
+
+  <div class="panel-section">
+    <div class="panel-section__label">Assigned to this ticket</div>
+    <div id="panelCurrentAgents" class="panel-list panel-list--short">
+      <div class="panel-list-placeholder">Loading...</div>
+    </div>
+  </div>
+
+  <div class="panel-section">
+    <div class="panel-section__label">Customers</div>
+    <input id="panelCustomerSearch" class="panel-search" type="search" placeholder="Search customer..." autocomplete="off" oninput="filterPanelCustomers()">
+    <div id="panelCustomerList" class="panel-list">
+      <div class="panel-list-placeholder">Loading...</div>
+    </div>
+  </div>
+
+  <button type="button" id="panelAssignBtn" class="btn btn-primary panel-assign-submit" onclick="panelAssignTicket()">
+    Assign selected agents
+  </button>
+
+  <div id="panelToast" class="panel-toast" aria-live="polite"></div>
+
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}
