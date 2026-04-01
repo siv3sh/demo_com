@@ -2,6 +2,10 @@
 {% block title %}{{ ticket._id }} – Support{% endblock %}
 {% block extra_css %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/ticket_detail.css') }}">
+<style>
+.badge-at-risk { background:#fee2e2 !important; color:#dc2626 !important; animation: pulseRisk 2s infinite; font-weight: bold; }
+@keyframes pulseRisk { 0% {box-shadow: 0 0 0 0 rgba(220,38,38,0.4);} 70% {box-shadow: 0 0 0 6px rgba(220,38,38,0);} 100% {box-shadow: 0 0 0 0 rgba(220,38,38,0);} }
+</style>
 {% endblock %}
 
 {% block extra_js %}
@@ -24,15 +28,10 @@ let currentAssignedAgentIds = [];
 function openAssignPanel(ticketId) {
   panelTicketId = ticketId;
   document.getElementById("panelTicketId").textContent = ticketId;
-  const overlay = document.getElementById("assignOverlay");
+  document.getElementById("assignOverlay").style.display = "block";
   const panel = document.getElementById("assignPanel");
-  overlay.classList.add("is-open");
-  overlay.setAttribute("aria-hidden", "false");
-  panel.classList.add("is-open");
-  panel.setAttribute("aria-hidden", "false");
-  panel.classList.remove("slide-in");
-  void panel.offsetWidth;
-  requestAnimationFrame(() => panel.classList.add("slide-in"));
+  panel.style.display = "block";
+  setTimeout(() => panel.style.transform = "translateX(0)", 10);
   loadPanelAgents();
   loadPanelCurrentAgents(ticketId);
   loadPanelCustomers();
@@ -40,13 +39,10 @@ function openAssignPanel(ticketId) {
 
 function closeAssignPanel() {
   const panel = document.getElementById("assignPanel");
-  const overlay = document.getElementById("assignOverlay");
-  panel.classList.remove("slide-in");
+  panel.style.transform = "translateX(100%)";
   setTimeout(() => {
-    panel.classList.remove("is-open");
-    panel.setAttribute("aria-hidden", "true");
-    overlay.classList.remove("is-open");
-    overlay.setAttribute("aria-hidden", "true");
+    panel.style.display = "none";
+    document.getElementById("assignOverlay").style.display = "none";
   }, 260);
   clearPanelSelection();
 }
@@ -68,10 +64,11 @@ function updateSelectionBar() {
   const bar   = document.getElementById("panelSelectedBar");
   const label = document.getElementById("panelSelName");
   if (selectedAgentIds.length === 0) {
-    bar.classList.remove("is-visible");
+    bar.style.display = "none";
     return;
   }
-  bar.classList.add("is-visible");
+  bar.style.display = "block";
+  // Show names of selected agents
   const names = selectedAgentIds.map(id => {
     const a = allPanelAgents.find(x => x._id === id);
     return a ? a.name : id;
@@ -82,7 +79,7 @@ function updateSelectionBar() {
 function clearPanelSelection() {
   selectedAgentIds = [];
   document.querySelectorAll(".panel-agent-row").forEach(r => r.classList.remove("panel-selected"));
-  document.getElementById("panelSelectedBar").classList.remove("is-visible");
+  document.getElementById("panelSelectedBar").style.display = "none";
 }
 
 // Compatibility alias (Lokesh markup calls clearPanelAgent()).
@@ -103,33 +100,40 @@ function loadPanelAgents() {
 function renderPanelAgents(agentList) {
   const el = document.getElementById("panelAgentList");
   if (!agentList.length) {
-    el.innerHTML = '<div class="panel-list-placeholder">No agents found.</div>';
+    el.innerHTML = '<div style="padding:1rem;text-align:center;color:var(--text-muted);font-size:0.875rem;">No agents found.</div>';
     return;
   }
   el.innerHTML = agentList.map(a => {
     const isSelected = selectedAgentIds.includes(a._id);
     const isAlreadyAssigned = currentAssignedAgentIds.includes(a._id);
+    const rowStyle = isAlreadyAssigned
+      ? "display:flex;align-items:center;gap:0.65rem;padding:0.75rem 1rem;border-bottom:1px solid var(--border);cursor:not-allowed;opacity:0.5;background:#f8fafc;"
+      : "display:flex;align-items:center;gap:0.65rem;padding:0.75rem 1rem;border-bottom:1px solid var(--border);cursor:pointer;";
     const onclick = isAlreadyAssigned
       ? ""
-      : `onclick='togglePanelAgent(${JSON.stringify(a._id)}, ${JSON.stringify(a.name || "")}, this)'`;
+      : `onclick="togglePanelAgent('${a._id}', '${a.name}', this)"`;
     const badge = isAlreadyAssigned
-      ? `<span class="panel-pill-assigned">Assigned</span>`
+      ? `<span style="font-size:0.7rem;background:#d1fae5;color:#047857;padding:0.15rem 0.5rem;border-radius:999px;flex-shrink:0;">✓ Assigned</span>`
       : "";
     return `
     <div class="panel-agent-row ${isSelected ? 'panel-selected' : ''} ${isAlreadyAssigned ? 'panel-already-assigned' : ''}"
          data-id="${a._id}"
-         ${onclick}>
-      <div class="panel-avatar panel-avatar--customer">
+         ${onclick}
+         style="${rowStyle}">
+      <div style="width:28px;height:28px;border-radius:7px;background:#e0f2fe;color:#0369a1;
+                  display:flex;align-items:center;justify-content:center;
+                  font-weight:700;font-size:0.8125rem;flex-shrink:0;">
         ${(a.name || a.email || "?")[0].toUpperCase()}
       </div>
-      <div class="panel-agent-main">
-        <div class="panel-agent-name">${a.name || "—"}</div>
-        <div class="panel-agent-email">${a.email}</div>
+      <div style="flex:1;min-width:0;">
+        <div style="font-size:0.875rem;font-weight:500;">${a.name || "—"}</div>
+        <div style="font-size:0.75rem;color:var(--text-muted);white-space:nowrap;
+                    overflow:hidden;text-overflow:ellipsis;">${a.email}</div>
       </div>
       ${badge}
-      <div class="panel-agent-stats">
-        <div class="panel-agent-count">${a.open_count}</div>
-        <div class="panel-agent-count-label">open</div>
+      <div style="text-align:right;flex-shrink:0;">
+        <div style="font-size:0.875rem;font-weight:700;">${a.open_count}</div>
+        <div style="font-size:0.7rem;color:var(--text-muted);">open</div>
       </div>
     </div>`;
   }).join("");
@@ -145,30 +149,38 @@ function filterPanelAgents() {
 // ── CURRENT ASSIGNED AGENTS ON TICKET ─────────────────────────────────────
 function loadPanelCurrentAgents(ticketId) {
   const el = document.getElementById("panelCurrentAgents");
-  el.innerHTML = '<div class="panel-list-placeholder panel-list-placeholder--sm">Loading...</div>';
+  el.innerHTML = '<div style="padding:0.75rem 1rem;color:var(--text-muted);font-size:0.875rem;">Loading…</div>';
   fetch("/admin/agent-tickets-for/" + ticketId)
     .then(r => r.json())
     .then(data => {
       const assigned = data.agents || [];
+      // Update the global list so renderPanelAgents can grey out assigned agents
       currentAssignedAgentIds = assigned.map(a => a._id);
+      // Re-render agent list to reflect new assigned state
       renderPanelAgents(allPanelAgents);
       if (!assigned.length) {
-        el.innerHTML = '<div class="panel-list-placeholder panel-list-placeholder--sm">No agents assigned yet.</div>';
+        el.innerHTML = '<div style="padding:0.75rem 1rem;color:var(--text-muted);font-size:0.875rem;">No agents assigned yet.</div>';
         return;
       }
       el.innerHTML = assigned.map(a => `
-        <div class="panel-current-row">
-          <div class="panel-current-row__left">
-            <div class="panel-avatar panel-avatar--support">
+        <div style="display:flex;align-items:center;justify-content:space-between;
+                    padding:0.6rem 1rem;border-bottom:1px solid var(--border);">
+          <div style="display:flex;align-items:center;gap:0.5rem;">
+            <div style="width:28px;height:28px;border-radius:7px;background:#ccfbf1;color:#0f766e;
+                        display:flex;align-items:center;justify-content:center;
+                        font-weight:700;font-size:0.8125rem;flex-shrink:0;">
               ${(a.name || "?")[0].toUpperCase()}
             </div>
             <div>
-              <div class="panel-agent-name">${a.name}</div>
-              <div class="panel-agent-email">${a.email}</div>
+              <div style="font-size:0.875rem;font-weight:500;">${a.name}</div>
+              <div style="font-size:0.75rem;color:var(--text-muted);">${a.email}</div>
             </div>
           </div>
-          <button type="button" class="panel-btn-remove" onclick="panelUnassignAgent('${a._id}', this)">
-            Remove
+          <button onclick="panelUnassignAgent('${a._id}', this)"
+                  style="padding:0.2rem 0.5rem;background:transparent;
+                         border:1px solid #fca5a5;border-radius:6px;
+                         color:#dc2626;font-size:0.75rem;cursor:pointer;font-family:inherit;">
+            ✕ Remove
           </button>
         </div>`).join("");
     });
@@ -177,12 +189,12 @@ function loadPanelCurrentAgents(ticketId) {
 // ── ASSIGN TICKET (multiple agents) ──────────────────────────────────────
 function panelAssignTicket() {
   if (selectedAgentIds.length === 0) {
-    showPanelToast("Select at least one agent first");
+    showPanelToast("⚠ Select at least one agent first");
     return;
   }
   const btn = document.getElementById("panelAssignBtn");
   btn.disabled = true;
-  btn.textContent = "Assigning...";
+  btn.textContent = "Assigning…";
 
   fetch("/admin/assign-agent-ticket", {
     method: "POST",
@@ -199,7 +211,7 @@ function panelAssignTicket() {
   .then(data => {
     btn.disabled = false;
     btn.textContent = "Assign selected agents";
-    if (data.error) { showPanelToast("Error: " + data.error); return; }
+    if (data.error) { showPanelToast("❌ " + data.error); return; }
 
     const names = selectedAgentIds.map(id => {
       const a = allPanelAgents.find(x => x._id === id);
@@ -233,9 +245,8 @@ function panelUnassignAgent(agentId, btn) {
   })
   .then(r => r.json())
   .then(data => {
-    if (data.error) { showPanelToast("Error: " + data.error); btn.disabled = false; return; }
-    const row = btn.closest(".panel-current-row");
-    if (row) row.remove();
+    if (data.error) { showPanelToast("" + data.error); btn.disabled = false; return; }
+    btn.closest("div[style]").remove();
     showPanelToast("Agent removed");
     // Re-render agent list so removed agent becomes selectable again
     loadPanelCurrentAgents(panelTicketId);
@@ -255,34 +266,42 @@ function loadPanelCustomers() {
 function renderPanelCustomers(custList) {
   const el = document.getElementById("panelCustomerList");
   if (!custList.length) {
-    el.innerHTML = '<div class="panel-list-placeholder panel-list-placeholder--sm">No customers found.</div>';
+    el.innerHTML = '<div style="padding:0.75rem 1rem;color:var(--text-muted);font-size:0.875rem;">No customers found.</div>';
     return;
   }
   el.innerHTML = custList.map(c => {
     const agentNames = (c.agent_names || []).join(", ");
     const assignedHtml = agentNames
-      ? `<span class="text-assignee">Assigned: ${agentNames}</span>`
-      : `<span class="text-unassigned">Unassigned</span>`;
+      ? `<span style="color:#047857;font-size:0.75rem;">✓ ${agentNames}</span>`
+      : `<span style="color:#b45309;font-size:0.75rem;">⚠ Unassigned</span>`;
     return `
-    <div class="panel-customer-block">
-      <div class="panel-customer-row">
-        <div class="panel-customer-info">
-          <div class="panel-customer-name">${c.company_name}</div>
-          <div class="panel-customer-domain">
+    <div style="padding:0.75rem 1rem;border-bottom:1px solid var(--border);">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;">
+        <div style="min-width:0;flex:1;">
+          <div style="font-size:0.875rem;font-weight:500;white-space:nowrap;
+                      overflow:hidden;text-overflow:ellipsis;">${c.company_name}</div>
+          <div style="font-size:0.75rem;color:var(--text-muted);margin-top:0.1rem;">
             ${c.domain || "—"}
           </div>
-          <div class="panel-customer-assign-note">${assignedHtml}</div>
+          <div style="margin-top:0.25rem;">${assignedHtml}</div>
         </div>
-        <button type="button" class="btn-panel-assign" onclick="panelAssignCustomer('${c._id}', this)">
+        <button onclick="panelAssignCustomer('${c._id}', this)"
+                style="padding:0.25rem 0.65rem;background:var(--accent);color:#fff;
+                       border:none;border-radius:6px;font-size:0.75rem;flex-shrink:0;
+                       cursor:pointer;font-family:inherit;white-space:nowrap;">
           ${agentNames ? 'Add agent' : 'Assign'}
         </button>
       </div>
       ${c.assigned_agents && c.assigned_agents.length ? `
-      <div class="panel-tag-row">
+      <div style="margin-top:0.4rem;display:flex;flex-wrap:wrap;gap:0.3rem;">
         ${(c.agent_names || []).map((name, i) => `
-          <span class="panel-tag">
+          <span style="display:inline-flex;align-items:center;gap:0.25rem;
+                       background:#f0fdf4;border:1px solid #86efac;border-radius:999px;
+                       padding:0.15rem 0.5rem;font-size:0.7rem;color:#166534;">
             ${name}
-            <button type="button" class="panel-tag-remove" onclick="panelUnassignCustomerAgent('${c._id}', '${(c.assigned_agents||[])[i]}', this)">Remove</button>
+            <button onclick="panelUnassignCustomerAgent('${c._id}', '${(c.assigned_agents||[])[i]}', this)"
+                    style="background:transparent;border:none;cursor:pointer;
+                           color:#dc2626;font-size:0.7rem;padding:0;line-height:1;">✕</button>
           </span>`).join("")}
       </div>` : ''}
     </div>`;
@@ -298,11 +317,11 @@ function filterPanelCustomers() {
 
 function panelAssignCustomer(customerId, btn) {
   if (selectedAgentIds.length === 0) {
-    showPanelToast("Select at least one agent first");
+    showPanelToast("⚠ Select at least one agent first");
     return;
   }
   btn.disabled = true;
-  btn.textContent = "...";
+  btn.textContent = "…";
   fetch("/admin/assign-agent-customer-ui", {
     method: "POST",
     headers: {
@@ -319,14 +338,14 @@ function panelAssignCustomer(customerId, btn) {
     btn.disabled = false;
     if (data.error) {
       btn.textContent = "Assign";
-      showPanelToast("Error: " + data.error);
+      showPanelToast("" + data.error);
       return;
     }
     const names = selectedAgentIds.map(id => {
       const a = allPanelAgents.find(x => x._id === id);
       return a ? a.name : id;
     }).join(", ");
-    showPanelToast(data.customer_name + " assigned to " + names);
+    showPanelToast("" + data.customer_name + " assigned to " + names);
     loadPanelCustomers(); // reload to show updated agent tags
   })
   .catch(() => {
@@ -351,7 +370,7 @@ function panelUnassignCustomerAgent(customerId, agentId, btn) {
   })
   .then(r => r.json())
   .then(data => {
-    if (data.error) { showPanelToast("Error: " + data.error); btn.disabled = false; return; }
+    if (data.error) { showPanelToast("" + data.error); btn.disabled = false; return; }
     showPanelToast("Agent removed from customer");
     loadPanelCustomers();
   });
@@ -365,6 +384,13 @@ function showPanelToast(msg) {
   setTimeout(() => t.style.opacity = "0", 3000);
 }
 
+document.addEventListener("DOMContentLoaded", () => {
+  document.head.insertAdjacentHTML("beforeend", `<style>
+    .panel-agent-row { transition: background 0.1s; }
+    .panel-agent-row:hover { background: #f8fafc; }
+    .panel-agent-row.panel-selected { background: #ecfdf5 !important; border-left: 3px solid var(--accent); }
+  </style>`);
+});
 </script>
 {% endif %}
 {% endblock %}
@@ -374,11 +400,11 @@ function showPanelToast(msg) {
 </div>
 
 {% if ticket.escalation_status == 'At Risk' %}
-<div class="ticket-risk-banner" role="alert">
-  <div class="ticket-risk-banner__icon" aria-hidden="true">!</div>
+<div style="background:#fef2f2; border:1px solid #fca5a5; padding:1rem; border-radius:8px; margin-bottom:1.5rem; display:flex; align-items:center; gap:1rem; color:#991b1b; box-shadow:0 4px 12px rgba(220, 38, 38, 0.1);">
+  <div style="font-size:2rem; line-height: 1;">⚠️</div>
   <div>
-    <h3 class="ticket-risk-banner__title">AT RISK: Escalated by AI</h3>
-    <p class="ticket-risk-banner__text">The AI has flagged this ticket due to high frustration or excessive delays. Reason: <strong class="ticket-risk-banner__reason">{{ ticket.escalation_reason or 'Frustration detected' }}</strong></p>
+    <h3 style="margin:0; font-size:1.1rem; color:#991b1b; font-weight:600;">AT RISK: Escalated by AI</h3>
+    <p style="margin:0.25rem 0 0 0; font-size:0.9rem;">The AI has flagged this ticket due to high frustration or excessive delays. Reason: <strong style="color:#7f1d1d;">{{ ticket.escalation_reason or 'Frustration detected' }}</strong></p>
   </div>
 </div>
 {% endif %}
@@ -394,7 +420,10 @@ function showPanelToast(msg) {
     {% if can_change_status|default(true) %}
     <form method="post" action="{{ url_for('ticket_update_status', ticket_id=ticket._id) }}" class="status-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <select name="status" onchange="this.form.submit()">
+      <select name="status" onchange="this.form.submit()"
+              style="padding:0.35rem 0.5rem;border-radius:8px;border:1px solid var(--border);
+                    font-family:inherit;font-size:0.8125rem;min-width:40px;max-width:70px;
+                    background:var(--surface);cursor:pointer;color:var(--text);">
         <option value="Open" {{ 'selected' if (ticket.status or 'Open' )=='Open' else '' }}>Open</option>
         <option value="Pending" {{ 'selected' if (ticket.status or '' )=='Pending' else '' }}>Pending</option>
         <option value="Closed" {{ 'selected' if (ticket.status or '' )=='Closed' else '' }}>Closed</option>
@@ -402,32 +431,39 @@ function showPanelToast(msg) {
     </form>
     {% endif %}
     {% if session.get('role') == 'admin' %}
-    <button type="button" class="btn btn-primary btn-compact ticket-toolbar-btn" onclick="openAssignPanel('{{ ticket._id }}')">
+    <button onclick="openAssignPanel('{{ ticket._id }}')"
+            style="padding:0.3rem 0.85rem;background:var(--accent);color:#fff;
+                   border:none;border-radius:8px;font-size:0.8125rem;font-weight:500;
+                   cursor:pointer;font-family:inherit;margin-left:0.5rem;">
       Assign
     </button>
     {% endif %}
     {% if session.get('role') == 'admin' or session.get('role') == 'agent' %}
-    <div class="ticket-related-wrap">
-      <button type="button" class="btn btn-ai btn-compact ticket-toolbar-btn" onclick="toggleRelatedPanel()"
-        title="Finds similar tickets using AI-assisted similarity search"
-        aria-label="Related tickets, AI-powered similarity search">
-        <span class="btn-ai__icon material-symbols-outlined" aria-hidden="true">auto_awesome</span>
-        <span class="btn-ai__text">
-          <span class="btn-ai__title">Related tickets</span>
-        </span>
-        <span class="btn-ai__badge" aria-hidden="true">AI</span>
+    <div style="position:relative; display:inline-block;">
+      <button onclick="toggleRelatedPanel()"
+              style="padding:0.3rem 0.85rem;background:var(--surface);color:var(--text);
+                     border:1px solid var(--border);border-radius:8px;font-size:0.8125rem;
+                     font-weight:500;cursor:pointer;font-family:inherit;margin-left:0.5rem;">
+        Related Tickets
       </button>
-      <div id="relatedDropdown" class="ticket-related-dropdown" role="menu" aria-label="Related tickets scope">
-        <button type="button" class="ticket-related-dropdown__item" onclick="fetchRelated('domain')">Same Domain</button>
-        <button type="button" class="ticket-related-dropdown__item" onclick="fetchRelated('all')">All Tickets</button>
+      <div id="relatedDropdown" 
+           style="display:none; position:absolute; top:110%; right:0; width:200px; 
+                  background:var(--surface); border:1px solid var(--border); 
+                  border-radius:8px; box-shadow:var(--shadow-lg); z-index:100; padding:0.5rem 0;">
+        <button onclick="fetchRelated('domain')" 
+                style="width:100%; text-align:left; padding:0.5rem 1rem; background:none; border:none; 
+                       cursor:pointer; font-size:0.875rem; color:var(--text);">Same Customer</button>
+        <button onclick="fetchRelated('all')" 
+                style="width:100%; text-align:left; padding:0.5rem 1rem; background:none; border:none; 
+                       cursor:pointer; font-size:0.875rem; color:var(--text);">All Tickets</button>
       </div>
     </div>
-    <form method="post" action="{{ url_for('ticket_toggle_ignore', ticket_id=ticket._id) }}" class="ticket-ignore-form">
+    <form method="post" action="{{ url_for('ticket_toggle_ignore', ticket_id=ticket._id) }}" style="display:inline-block; margin-left:0.5rem;">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       {% if ticket.priority == 'Ignore' %}
-        <button type="submit" class="btn btn-ghost btn-compact btn-success-outline">Move to Inbox</button>
+        <button type="submit" class="btn btn-ghost" style="color:#059669; border:1px solid #10b981; padding:0.3rem 0.85rem; font-size:0.8125rem;">Move to Inbox</button>
       {% else %}
-        <button type="submit" class="btn btn-ghost btn-compact btn-danger-outline">Mark as Spam</button>
+        <button type="submit" class="btn btn-ghost" style="color:#dc2626; border:1px solid #fca5a5; padding:0.3rem 0.85rem; font-size:0.8125rem;">Mark as Spam</button>
       {% endif %}
     </form>
     {% endif %}
@@ -435,16 +471,17 @@ function showPanelToast(msg) {
   <p class="subject">{{ ticket.subject or '—' }}</p>
   
   <!-- Related Tickets Modal -->
-  <div id="recommendationModal" class="related-modal" aria-hidden="true">
-    <div class="related-modal__dialog" role="dialog" aria-labelledby="relatedModalTitle">
-      <div class="related-modal__header">
-        <strong id="relatedModalTitle" class="related-modal__title">Related Ticket Suggestions</strong>
-        <button type="button" class="related-modal__close" onclick="closeRelatedModal()">Close</button>
+  <div id="recommendationModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:1000; display:none; align-items:center; justify-content:center;">
+    <div style="background:var(--surface); width:90%; max-width:600px; max-height:80vh; border-radius:12px; box-shadow:var(--shadow-lg); display:flex; flex-direction:column; overflow:hidden;">
+      <div style="padding:1.25rem; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; background:#f8fafc;">
+        <strong style="font-size:1rem;">Related Ticket Suggestions</strong>
+        <button onclick="closeRelatedModal()" style="background:none; border:none; cursor:pointer; font-size:1.25rem; color:var(--text-muted);">✕</button>
       </div>
-      <div id="relatedList" class="related-modal__body">
+      <div id="relatedList" style="padding:1.25rem; overflow-y:auto; display:flex; flex-direction:column; gap:0.75rem;">
+        <!-- Results injected here -->
       </div>
-      <div class="related-modal__footer">
-        <button type="button" onclick="closeRelatedModal()" class="btn btn-ghost">Close</button>
+      <div style="padding:1rem; border-top:1px solid var(--border); text-align:right;">
+        <button onclick="closeRelatedModal()" class="btn btn-ghost">Close</button>
       </div>
     </div>
   </div>
@@ -479,21 +516,12 @@ function showPanelToast(msg) {
   <p class="hint">Your reply will be sent by email and saved to this ticket.</p>
   <form method="post" action="{{ url_for('ticket_reply', ticket_id=ticket._id) }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <textarea name="body" id="reply-body" placeholder="Type your reply..." required></textarea>
+    <textarea name="body" id="reply-body" placeholder="Type your reply…" required></textarea>
     <div>
       <button type="submit" class="btn btn-primary">Send reply</button>
       {% if can_suggest_reply|default(false) %}
-      <button type="button" class="btn btn-ai" id="suggest-reply-btn"
-        data-suggest-url="{{ url_for('ticket_suggest_reply', ticket_id=ticket._id) }}"
-        title="Generates a draft reply with AI — always review before sending"
-        aria-label="Suggest reply, AI-generated draft">
-        <span class="btn-ai__icon material-symbols-outlined" aria-hidden="true">edit_note</span>
-        <span class="btn-ai__text">
-          <span class="btn-ai__title">Suggest reply</span>
-          <span class="btn-ai__micro">AI draft — edit before send</span>
-        </span>
-        <span class="btn-ai__badge" aria-hidden="true">AI</span>
-      </button>
+      <button type="button" class="btn btn-ghost" id="suggest-reply-btn"
+        data-suggest-url="{{ url_for('ticket_suggest_reply', ticket_id=ticket._id) }}">Suggest reply</button>
       {% endif %}
     </div>
     <p class="suggest-msg" id="suggest-msg" aria-live="polite"></p>
@@ -501,54 +529,85 @@ function showPanelToast(msg) {
 </div>
 {% if session.get('role') == 'admin' %}
 
-<div id="assignOverlay" class="assign-overlay" onclick="closeAssignPanel()" aria-hidden="true"></div>
+<!-- OVERLAY -->
+<div id="assignOverlay"
+     onclick="closeAssignPanel()"
+     style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.3);
+            z-index:100;"></div>
 
-<div id="assignPanel" class="assign-panel" aria-hidden="true">
+<!-- SLIDE-IN PANEL -->
+<div id="assignPanel"
+     style="display:none;position:fixed;top:0;right:0;height:100vh;width:420px;
+            background:var(--surface);box-shadow:-4px 0 24px rgba(0,0,0,0.12);
+            z-index:101;overflow-y:auto;transform:translateX(100%);
+            transition:transform 0.25s ease;">
 
-  <div class="assign-panel__header">
+  <div style="display:flex;align-items:center;justify-content:space-between;
+              padding:1.25rem 1.5rem;border-bottom:1px solid var(--border);
+              position:sticky;top:0;background:var(--surface);z-index:1;">
     <div>
-      <div class="assign-panel__header-kicker">Assigning</div>
-      <div class="assign-panel__title" id="panelTicketId">—</div>
+      <div style="font-size:0.75rem;color:var(--text-muted);">Assigning</div>
+      <div style="font-size:0.9375rem;font-weight:600;" id="panelTicketId">—</div>
     </div>
-    <button type="button" class="assign-panel__close" onclick="closeAssignPanel()">Close</button>
+    <button onclick="closeAssignPanel()"
+            style="background:transparent;border:none;cursor:pointer;
+                   font-size:1.25rem;color:var(--text-muted);padding:0.25rem;">✕</button>
   </div>
 
-  <div id="panelSelectedBar" class="panel-selected-bar">
-    <div class="panel-selected-bar__label">Selected agent</div>
-    <div class="panel-selected-bar__row">
-      <span class="panel-selected-bar__names" id="panelSelName">—</span>
-      <button type="button" class="panel-selected-bar__clear" onclick="clearPanelAgent()">Clear</button>
-    </div>
-  </div>
-
-  <div class="panel-section">
-    <div class="panel-section__label">Agents</div>
-    <input id="panelAgentSearch" class="panel-search" type="search" placeholder="Search agent..." autocomplete="off" oninput="filterPanelAgents()">
-    <div id="panelAgentList" class="panel-list">
-      <div class="panel-list-placeholder">Loading...</div>
-    </div>
-  </div>
-
-  <div class="panel-section">
-    <div class="panel-section__label">Assigned to this ticket</div>
-    <div id="panelCurrentAgents" class="panel-list panel-list--short">
-      <div class="panel-list-placeholder">Loading...</div>
+  <div id="panelSelectedBar"
+       style="display:none;margin:1rem 1.5rem 0;padding:0.75rem 1rem;
+              background:#ecfdf5;border:1px solid #6ee7b7;border-radius:8px;font-size:0.875rem;">
+    <div style="font-size:0.75rem;color:var(--text-muted);">Selected agent</div>
+    <div style="display:flex;align-items:center;justify-content:space-between;">
+      <span style="font-weight:600;" id="panelSelName">—</span>
+      <button onclick="clearPanelAgent()"
+              style="background:transparent;border:1px solid #6ee7b7;border-radius:6px;
+                     color:#047857;font-size:0.75rem;padding:0.2rem 0.5rem;cursor:pointer;
+                     font-family:inherit;">✕ Clear</button>
     </div>
   </div>
 
-  <div class="panel-section">
-    <div class="panel-section__label">Customers</div>
-    <input id="panelCustomerSearch" class="panel-search" type="search" placeholder="Search customer..." autocomplete="off" oninput="filterPanelCustomers()">
-    <div id="panelCustomerList" class="panel-list">
-      <div class="panel-list-placeholder">Loading...</div>
+  <div style="padding:1rem 1.5rem 0;">
+    <div style="font-size:0.8rem;font-weight:600;color:var(--text-muted);
+                text-transform:uppercase;letter-spacing:0.05em;margin-bottom:0.5rem;">
+      Agents
+    </div>
+    <input id="panelAgentSearch" placeholder="Search agent…" oninput="filterPanelAgents()"
+           style="width:100%;padding:0.4rem 0.65rem;border:1px solid var(--border);
+                  border-radius:8px;font-size:0.875rem;font-family:inherit;margin-bottom:0.5rem;">
+    <div id="panelAgentList"
+         style="border:1px solid var(--border);border-radius:8px;max-height:320px;overflow-y:auto;">
+      <div style="padding:1rem;text-align:center;color:var(--text-muted);font-size:0.875rem;">Loading…</div>
     </div>
   </div>
 
-  <button type="button" id="panelAssignBtn" class="btn btn-primary panel-assign-submit" onclick="panelAssignTicket()">
-    Assign selected agents
-  </button>
+  <div style="padding:1rem 1.5rem 0;">
+    <div style="font-size:0.8rem;font-weight:600;color:var(--text-muted);
+                text-transform:uppercase;letter-spacing:0.05em;margin-bottom:0.5rem;">
+      ✓ Assigned to this ticket
+    </div>
+    <div id="panelCurrentAgents"
+         style="border:1px solid var(--border);border-radius:8px;max-height:160px;overflow-y:auto;">
+      <div style="padding:1rem;text-align:center;color:var(--text-muted);font-size:0.875rem;">Loading…</div>
+    </div>
+  </div>
 
-  <div id="panelToast" class="panel-toast" aria-live="polite"></div>
+  <div style="padding:1rem 1.5rem;">
+    <button id="panelAssignBtn" onclick="panelAssignTicket()"
+            style="width:100%;padding:0.65rem;background:var(--accent);color:#fff;
+                   border:none;border-radius:8px;font-size:0.9375rem;font-weight:500;
+                   cursor:pointer;font-family:inherit;">
+      Assign selected agents
+    </button>
+  </div>
+
+
+
+  <div id="panelToast"
+       style="position:sticky;bottom:1rem;margin:1rem 1.5rem 0;background:#0f172a;color:#fff;
+              padding:0.65rem 1rem;border-radius:8px;font-size:0.875rem;
+              opacity:0;transition:opacity 0.25s;pointer-events:none;">
+  </div>
 
 </div>
 {% endif %}

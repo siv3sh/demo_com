@@ -16,8 +16,8 @@ def _parse_notification_to_html(text, subject):
         line = line.strip()
         if not line:
             continue
-        # Header line like "Ticket update: ..."
-        if line.lower().startswith("ticket update"):
+        # Header line like  *New ticket created*"
+        if line.startswith("") or line.startswith(""):
             clean = line.replace("*", "")
             rows.append(
                 f'<div style="font-size:15px;font-weight:700;color:#0f172a;'
@@ -25,28 +25,32 @@ def _parse_notification_to_html(text, subject):
                 f'{clean}</div>'
             )
         # Footer line
-        elif line.lower().startswith("login to the support dashboard"):
+        elif line.startswith(""):
             rows.append(
                 f'<div style="margin-top:16px;padding-top:12px;border-top:1px solid #e2e8f0;'
                 f'font-size:13px;color:#0d9488;">{line}</div>'
             )
-        # Key: value lines like "Ticket ID: TCK-001"
-        elif ":" in line:
-            key, value = line.split(":", 1)
-            key = key.strip()
-            value = value.strip()
-            if key and value:
-                rows.append(
-                    f'<div style="display:flex;gap:8px;padding:8px 0;'
-                    f'border-bottom:1px solid #f1f5f9;font-size:14px;">'
-                    f'<span style="color:#64748b;min-width:90px;flex-shrink:0;">{key}</span>'
-                    f'<span style="color:#0f172a;font-weight:500;">{value}</span>'
-                    f'</div>'
-                )
-            else:
-                rows.append(
-                    f'<div style="font-size:14px;color:#334155;padding:4px 0;">{line}</div>'
-                )
+        # Key: value lines like "*Ticket:*  `TCK-001`"
+        elif line.startswith("*") and ":*" in line:
+            parts = line.split(":*", 1)
+            key   = parts[0].replace("*", "").strip()
+            value = parts[1].strip().replace("`", "").strip() if len(parts) > 1 else ""
+            # Add icons for status and priority
+            if key.lower() == "status":
+                icon_map = {"open": "", "pending": "", "closed": ""}
+                icon = icon_map.get(value.lower(), "")
+                value = f"{icon} {value}"
+            elif key.lower() == "priority":
+                icon_map = {"high": "", "medium": "", "low": ""}
+                icon = icon_map.get(value.lower(), "")
+                value = f"{icon} {value}"
+            rows.append(
+                f'<div style="display:flex;gap:8px;padding:8px 0;'
+                f'border-bottom:1px solid #f1f5f9;font-size:14px;">'
+                f'<span style="color:#64748b;min-width:90px;flex-shrink:0;">{key}</span>'
+                f'<span style="color:#0f172a;font-weight:500;">{value}</span>'
+                f'</div>'
+            )
         else:
             rows.append(
                 f'<div style="font-size:14px;color:#334155;padding:4px 0;">{line}</div>'

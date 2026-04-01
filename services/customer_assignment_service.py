@@ -39,7 +39,7 @@ def get_customer_assigned_agents(customer_id):
     if verified:
         return verified
 
-    return []   # ← FIXED: was _get_all_agent_ids()
+    return []   
 
 
 def _get_all_agent_ids():

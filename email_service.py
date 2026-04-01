@@ -16,7 +16,7 @@ from email.utils import formataddr, formatdate, make_msgid
 from dotenv import load_dotenv
 import threading
 
-from services.risk_scoring_service import evaluate_ticket_risk, evaluate_delayed_tickets
+from services.risk_scoring_service import evaluate_ticket_risk
 
 from database import customers, tickets, agents, admins
 from services.customer_assignment_service import get_customer_assigned_agents
@@ -33,6 +33,19 @@ logging.basicConfig(
 )
 
 logger = logging.getLogger(__name__)
+# Public email domains — never group different addresses under the same company
+PUBLIC_EMAIL_DOMAINS = frozenset({
+    "gmail.com", "googlemail.com",
+    "yahoo.com", "yahoo.in", "yahoo.co.uk", "yahoo.co.in",
+    "outlook.com", "hotmail.com", "hotmail.co.uk", "hotmail.in",
+    "icloud.com", "live.com", "live.in", "msn.com", "aol.com",
+    "protonmail.com", "proton.me", "ymail.com", "mail.com",
+    "zoho.com", "gmx.com", "fastmail.com", "me.com",
+})
+
+def _is_public_domain(domain):
+    """True for consumer providers — each address is a separate person."""
+    return domain.lower() in PUBLIC_EMAIL_DOMAINS
 
 EMAIL_ADDRESS = os.getenv("EMAIL_ADDRESS")
 EMAIL_PASSWORD = os.getenv("EMAIL_PASSWORD")
@@ -73,6 +86,26 @@ def get_next_sequence(prefix, collection, pad=3):
     except:
         return f"{prefix}-A{1:0{pad}d}"
 
+def get_next_contact_id():
+    """
+    Generate a unique contact_id by scanning ALL embedded contacts.
+    Cannot use get_next_sequence() because contact IDs live inside
+    the contacts[] array, not as top-level MongoDB _id fields.
+    get_next_sequence("CUS", customers) always returns CUS-A001
+    causing customer_id collisions — this function fixes that.
+    """
+    highest = 0
+    for doc in customers.find({}, {"contacts.customer_id": 1}):
+        for contact in (doc.get("contacts") or []):
+            cid = str(contact.get("customer_id") or "")
+            if cid.startswith("CUS-A"):
+                try:
+                    n = int(cid[5:])
+                    if n > highest:
+                        highest = n
+                except ValueError:
+                    pass
+    return f"CUS-A{highest + 1:03d}"
 # email processing
 def get_body(msg):
     body = ""
@@ -129,13 +162,50 @@ def resolve_and_update_customer(sender_email):
     domain = sender_email.split("@")[1].lower()
     now = datetime.now(timezone.utc)
 
+    # ── PRIORITY 1: Exact contact email match (most specific) ────────────
+    # Handles manually-created customers and prevents public-domain collisions.
+    # garikipatilokesh7@gmail.com must never map to siv3sh@gmail.com's company.
+    contact_match = customers.find_one({"contacts.email": sender_email})
+    if contact_match:
+        for contact in contact_match.get("contacts", []):
+            if contact.get("email") == sender_email:
+                logger.info(
+                    f"Matched by contact email → company: {contact_match['_id']} "
+                    f"contact: {contact.get('customer_id')}"
+                )
+                return contact_match["_id"], contact.get("customer_id")
+
+    # ── PRIORITY 2: Public domain → one customer per email address ────────
+    # Never group gmail/yahoo users together — they are different people.
+    if _is_public_domain(domain):
+        company_id = get_next_sequence("CMP", customers)
+        contact_id = get_next_contact_id()          # ← fixed: no more CUS-A001 collision
+
+        new_customer = {
+            "_id": company_id,
+            "company_name": sender_email,           # use full email as name for public domains
+            "domain": domain,
+            "address": None,
+            "created_at": now,
+            "contacts": [{
+                "customer_id": contact_id,
+                "name": None,
+                "email": sender_email,
+                "contact": None,
+                "agent_id": None,
+                "created_at": now
+            }]
+        }
+        customers.insert_one(new_customer)
+        logger.info(f"New public-domain customer → {company_id} ({sender_email})")
+        return company_id, contact_id
+
+    # ── PRIORITY 3: Business domain → group by domain ────────────────────
     customer = customers.find_one({"domain": domain})
 
-    #  COMPANY DOES NOT EXIST
     if not customer:
-
         company_id = get_next_sequence("CMP", customers)
-        contact_id = get_next_sequence("CUS", customers)
+        contact_id = get_next_contact_id()          # ← fixed
 
         new_customer = {
             "_id": company_id,
@@ -143,33 +213,26 @@ def resolve_and_update_customer(sender_email):
             "domain": domain,
             "address": None,
             "created_at": now,
-            "contacts": [
-                {
-                    "customer_id": contact_id,
-                    "name": None,
-                    "email": sender_email,
-                    "contact": None,
-                    "agent_id": None,
-                    "created_at": now
-                }
-            ]
+            "contacts": [{
+                "customer_id": contact_id,
+                "name": None,
+                "email": sender_email,
+                "contact": None,
+                "agent_id": None,
+                "created_at": now
+            }]
         }
-
         customers.insert_one(new_customer)
-
-        logger.info(f" New company detected - {company_id} ({domain})")
-        logger.info(f" New customer/contact created - {contact_id} ({sender_email})")
-
+        logger.info(f"New business customer → {company_id} ({domain})")
         return company_id, contact_id
 
-    #  COMPANY EXISTS - CHECK CONTACTS
+    # Business domain exists — check contacts
     for contact in customer.get("contacts", []):
         if contact.get("email") == sender_email:
             return customer["_id"], contact.get("customer_id")
 
-    #  NEW CONTACT
-    contact_id = get_next_sequence("CUS", customers)
-
+    # New contact under existing business company
+    contact_id = get_next_contact_id()              # ← fixed
     new_contact = {
         "customer_id": contact_id,
         "name": None,
@@ -178,15 +241,11 @@ def resolve_and_update_customer(sender_email):
         "agent_id": None,
         "created_at": now
     }
-
     customers.update_one(
         {"_id": customer["_id"]},
         {"$push": {"contacts": new_contact}}
     )
-
-    logger.info(f" Existing company - {customer['_id']} ({domain})")
-    logger.info(f" New contact added - {contact_id} ({sender_email})")
-
+    logger.info(f"Existing company {customer['_id']} — new contact {contact_id} ({sender_email})")
     return customer["_id"], contact_id
 
 # fetch email
@@ -398,13 +457,30 @@ def persist_ticket_and_message(ticket_id, is_new, email_data, company_id, custom
 
 
 def _notify_assigned_agents_for_ticket(ticket, action):
+    """
+    Notify ONLY agents assigned to this ticket or customer.
+    Never falls back to all agents — unassigned tickets stay silent
+    until manually assigned in the dashboard.
+    Also fires Google Chat group webhook.
+    """
     assigned_agent_ids = [str(aid) for aid in (ticket.get("assigned_agents") or []) if aid]
+
     if not assigned_agent_ids:
         assigned_agent_ids = get_customer_assigned_agents(ticket.get("company_id"))
+
+    if not assigned_agent_ids:
+        logger.info(
+            f"Ticket {ticket.get('_id')}: no agents assigned to company "
+            f"{ticket.get('company_id')} — skipping notification"
+        )
+        return
+
     emails = get_agent_emails(assigned_agent_ids)
     if not emails:
-        emails = get_agent_emails(get_all_agent_ids())
-    if not emails:
+        logger.warning(
+            f"Ticket {ticket.get('_id')}: agent IDs {assigned_agent_ids} "
+            f"resolved to no valid emails — skipping notification"
+        )
         return
 
     payload = build_ticket_notification(ticket, action)
@@ -419,33 +495,271 @@ def _notify_assigned_agents_for_ticket(ticket, action):
     subject = f"[Ticket {payload['ticket_id']}] {action}"
     send_email_notification(emails, subject, message)
 
+    # ── Google Chat group space webhook ───────────────────────────────────
+    try:
+        from services.google_chat_service import notify_group_chat
+        import threading
+        threading.Thread(
+            target=notify_group_chat,
+            args=(message,),
+            daemon=True
+        ).start()
+    except Exception as exc:
+        logger.warning(f"Google Chat webhook failed: {exc}")
+
+def find_similar_customer_tickets(company_id, subject, body, top_k=3, min_score=0.20):
+    """
+    Find top-K similar CLOSED tickets from the same customer (company_id).
+    Similarity is scored by keyword overlap between current subject+body
+    and past ticket subject+comments.
+    Returns list of dicts: {ticket_id, subject, issue, resolution_snippet}
+    Returns empty list if customer is new or no matches found.
+    """
+    if not company_id:
+        return []
+
+    # Only search closed tickets of this customer
+    past_tickets = list(
+        tickets.find(
+            {"company_id": company_id, "status": "Closed"},
+            {"_id": 1, "subject": 1, "issue": 1, "comments": 1}
+        ).sort("updated_at", -1).limit(100)
+    )
+
+    if not past_tickets:
+        return []
+
+    # Build query text from current ticket
+    query_text = _normalize_for_similarity(f"{subject or ''} {body or ''}")
+    if not query_text:
+        return []
+
+    scored = []
+    for t in past_tickets:
+        
+        past_parts = [t.get("subject") or "", t.get("issue") or ""]
+        for c in (t.get("comments") or []):
+            if isinstance(c, dict) and not c.get("from_support"):
+                body_text = (c.get("body") or "").strip()
+                if body_text:
+                    past_parts.append(body_text)
+        past_text = _normalize_for_similarity(" ".join(past_parts))
+
+        score = _similarity_score_simple(query_text, past_text)
+        if score >= min_score:
+            # Get last support reply as resolution snippet
+            resolution = ""
+            for c in reversed(t.get("comments") or []):
+                if isinstance(c, dict) and c.get("from_support"):
+                    body_text = (c.get("body") or "").strip()
+                    if body_text:
+                        # Take first 200 chars
+                        resolution = body_text[:200] + ("…" if len(body_text) > 200 else "")
+                        break
+            scored.append({
+                "ticket_id": t["_id"],
+                "subject": t.get("subject") or "—",
+                "issue": t.get("issue") or "General Inquiry",
+                "resolution_snippet": resolution,
+                "score": score,
+            })
+
+    scored.sort(key=lambda x: x["score"], reverse=True)
+    return scored[:top_k]
+
+
+def _normalize_for_similarity(text):
+    """Lowercase, remove punctuation, collapse whitespace."""
+    if not text:
+        return ""
+    text = str(text).lower()
+    text = re.sub(r"[^\w\s]", " ", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    return text
+
+
+def _similarity_score_simple(a, b):
+    """
+    Token-based Jaccard similarity + sequential match.
+    Returns float in [0, 1].
+    """
+    if not a or not b:
+        return 0.0
+
+    # Token overlap (Jaccard)
+    a_tokens = set(a.split())
+    b_tokens = set(b.split())
+    if not a_tokens or not b_tokens:
+        return 0.0
+    intersection = len(a_tokens & b_tokens)
+    union = len(a_tokens | b_tokens)
+    jaccard = intersection / union if union else 0.0
+
+    # Sequential similarity for phrase matching
+    import difflib
+    seq = difflib.SequenceMatcher(None, a, b).ratio()
+
+    # Weighted blend — Jaccard catches keyword overlap, seq catches phrase order
+    return round(0.6 * jaccard + 0.4 * seq, 4)
 
 # notification — send ack and return (message_id, body) so caller can store in DB
-def send_ticket_ack(ticket_id, to_email):
-
+def send_ticket_ack(ticket_id, to_email, ticket_subject=None, ticket_body=None, company_id=None):
+    """
+    Send acknowledgement email to customer when ticket is created.
+    Includes top-3 similar closed tickets from the same customer if available.
+    Returns (ack_message_id, body_text) on success, (None, None) on failure.
+    """
     if not AUTO_REPLY_ENABLED or not to_email:
         return None, None
 
-    subject = f"Re: Support Request [{ticket_id}]"
+    email_subject = f"Re: Support Request [{ticket_id}]"
 
-    body = f"""Ticket {ticket_id} has been created.
+    # ── Find similar past tickets ──────────────────────────────────────────
+    similar_tickets = find_similar_customer_tickets(
+        company_id=company_id,
+        subject=ticket_subject,
+        body=ticket_body,
+        top_k=3,
+        min_score=0.20,
+    )
 
-Our team will review it and get back to you as soon as possible.
+    # ── Build similar tickets section ──────────────────────────────────────
+    similar_section_plain = ""
+    similar_section_html  = ""
 
-Please reply to this email to add more information to the same ticket. Do not change the subject line.
+    if similar_tickets:
+        lines = ["\n──────────────────────────────────────────────"]
+        lines.append("SIMILAR TICKETS FROM YOUR PREVIOUS REQUESTS")
+        lines.append("──────────────────────────────────────────────")
+        lines.append("We found similar issues that were previously resolved.")
+        lines.append("These may help for your current issue:\n")
+
+        html_cards = []
+        for i, t in enumerate(similar_tickets, 1):
+            lines.append(f"{i}. {t['ticket_id']} {t['subject']}")
+            lines.append(f"   Issue type: {t['issue']}")
+            if t["resolution_snippet"]:
+                lines.append(f"   Previous resolution: {t['resolution_snippet']}")
+            lines.append("")
+
+            snippet_html = (
+                f'<div style="margin-top:6px;font-size:12px;color:#475569;">'
+                f'<strong>Previous resolution:</strong> {t["resolution_snippet"]}</div>'
+                if t["resolution_snippet"] else ""
+            )
+            html_cards.append(f"""
+            <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;
+                        padding:12px 14px;margin-bottom:10px;">
+              <div style="font-size:13px;font-weight:600;color:#0f172a;">
+                [{t['ticket_id']}] {t['subject']}
+              </div>
+              <div style="font-size:12px;color:#64748b;margin-top:3px;">
+                Issue type: {t['issue']}
+              </div>
+              {snippet_html}
+            </div>""")
+
+        similar_section_plain = "\n".join(lines)
+        similar_section_html  = f"""
+        <div style="margin-top:20px;padding-top:16px;border-top:1px solid #e2e8f0;">
+          <div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:8px;">
+             Similar tickets from your previous requests
+          </div>
+          <div style="font-size:12px;color:#64748b;margin-bottom:12px;">
+            These were previously resolved and may help while we investigate.
+          </div>
+          {"".join(html_cards)}
+        </div>"""
+
+    # ── Build plain text body ──────────────────────────────────────────────
+    plain_body = f"""Thank you for reaching out to us.
+
+Your support ticket has been created successfully.
+
+  Ticket ID  :  {ticket_id}
+  Subject    :  {ticket_subject or '—'}
+  Status     :  Open — under review
+
+Our team is currently working on your issue and will get back to you as soon as possible.
+
+To add more information or follow up, simply reply to this email.
+Please do not change the subject line so your reply is linked to the correct ticket.
+{similar_section_plain}
+──────────────────────────────────────────────
+Support Team
 """
 
-    # Create Message-ID first so we can save it — when customer replies, we match by this
+    # ── Build HTML body ────────────────────────────────────────────────────
+    html_body = f"""
+    <div style="font-family:Arial,sans-serif;max-width:560px;margin:32px auto;
+                border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;
+                box-shadow:0 2px 10px rgba(0,0,0,0.07);">
+
+      <!-- Header -->
+      <div style="background:#0d9488;padding:20px 28px;">
+        <h2 style="color:#fff;margin:0;font-size:16px;font-weight:600;">
+           Ticket received — we're on it
+        </h2>
+        <div style="color:#ccfbf1;font-size:13px;margin-top:4px;">
+          Ticket ID: <strong>{ticket_id}</strong>
+        </div>
+      </div>
+
+      <!-- Body -->
+      <div style="padding:24px 28px;background:#fff;">
+        <p style="margin:0 0 16px;font-size:14px;color:#334155;">
+          Thank you for contacting us. Your support request has been received and
+          our team is currently reviewing it.
+        </p>
+
+        <!-- Ticket details card -->
+        <div style="background:#f0fdf4;border:1px solid #86efac;border-radius:8px;
+                    padding:14px 16px;margin-bottom:16px;">
+          <div style="display:flex;gap:8px;padding:5px 0;font-size:13px;">
+            <span style="color:#64748b;min-width:80px;">Ticket ID</span>
+            <span style="color:#0f172a;font-weight:700;">{ticket_id}</span>
+          </div>
+          <div style="display:flex;gap:8px;padding:5px 0;font-size:13px;
+                      border-top:1px solid #d1fae5;">
+            <span style="color:#64748b;min-width:80px;">Subject</span>
+            <span style="color:#0f172a;font-weight:500;">{ticket_subject or '—'}</span>
+          </div>
+          <div style="display:flex;gap:8px;padding:5px 0;font-size:13px;
+                      border-top:1px solid #d1fae5;">
+            <span style="color:#64748b;min-width:80px;">Status</span>
+            <span style="color:#047857;font-weight:500;"> Open — under review</span>
+          </div>
+        </div>
+
+        <p style="margin:0 0 12px;font-size:13px;color:#64748b;">
+          To add more details or follow up, simply <strong>reply to this email</strong>.
+          Do not change the subject line.
+        </p>
+
+        {similar_section_html}
+      </div>
+
+      <!-- Footer -->
+      <div style="padding:14px 28px;background:#f8fafc;
+                  font-size:12px;color:#94a3b8;text-align:center;
+                  border-top:1px solid #e2e8f0;">
+        Support Team &middot; This is an automated acknowledgement
+      </div>
+    </div>
+    """
+
+    # ── Build and send email ───────────────────────────────────────────────
     ack_message_id = make_msgid()
 
-    msg = MIMEMultipart()
-    msg["Subject"] = subject
-    msg["From"] = formataddr(("Support", EMAIL_ADDRESS))
-    msg["To"] = to_email
-    msg["Date"] = formatdate(localtime=False)
+    msg = MIMEMultipart("alternative")
+    msg["Subject"] = email_subject
+    msg["From"]    = formataddr(("Support", EMAIL_ADDRESS))
+    msg["To"]      = to_email
+    msg["Date"]    = formatdate(localtime=False)
     msg["Message-ID"] = ack_message_id
 
-    msg.attach(MIMEText(body, "plain"))
+    msg.attach(MIMEText(plain_body, "plain"))
+    msg.attach(MIMEText(html_body,  "html"))
 
     try:
         with smtplib.SMTP(SMTP_HOST, SMTP_PORT) as server:
@@ -453,13 +767,12 @@ Please reply to this email to add more information to the same ticket. Do not ch
             server.login(EMAIL_ADDRESS, EMAIL_PASSWORD)
             server.sendmail(EMAIL_ADDRESS, [to_email], msg.as_string())
 
-        logger.info(f"Ack sent - {to_email}")
-        return ack_message_id, body
+        logger.info(f"Ack sent with {len(similar_tickets)} similar ticket(s) → {to_email}")
+        return ack_message_id, plain_body
 
     except Exception as e:
         logger.error(f"Ack failed: {e}")
         return None, None
-
 
 # Send a support reply email; returns (message_id, body) on success so caller can store in DB
 def send_support_reply(ticket_id, to_email, body, subject=None, in_reply_to=None, references=None):
@@ -583,7 +896,13 @@ def process_one_email(email_data):
     threading.Thread(target=evaluate_ticket_risk, args=(ticket_id,)).start()
 
     if is_new:
-        ack_message_id, ack_body = send_ticket_ack(ticket_id, sender)
+        ack_message_id, ack_body = send_ticket_ack(
+            ticket_id,
+            sender,
+            ticket_subject=email_data.get("subject"),
+            ticket_body=email_data.get("body"),
+            company_id=company_id,
+        )
         if ack_message_id:
             mid = normalize_msg_id(ack_message_id)
             now = datetime.now(timezone.utc)
@@ -626,20 +945,10 @@ def run_pipeline():
 if __name__ == "__main__":
 
     logger.info(" Email - Ticket System Started")
-    
-    last_cron_time = 0
 
     while True:
         try:
             run_pipeline()
-            
-            # SLA Cron - Run every hour (3600s) to check for SLA breaches
-            current_time = time.time()
-            if current_time - last_cron_time > 3600:
-                logger.info("Running hourly SLA background check for delayed tickets...")
-                threading.Thread(target=evaluate_delayed_tickets).start()
-                last_cron_time = current_time
-                
             time.sleep(CHECK_INTERVAL)
         except KeyboardInterrupt:
             logger.info(" ... ")

@@ -142,7 +142,7 @@
   </div>
   <div style="padding:0.75rem 1.25rem 0.25rem;">
     <input class="search-input" id="customerSearch"
-           placeholder="Search by company or domain..." oninput="filterCustomers()">
+           placeholder="Search by company or domain…" oninput="filterCustomers()">
   </div>
   <div style="max-height:680px;overflow-y:auto;" id="allCustomersList">
     {% for c in all_customers %}
@@ -159,12 +159,12 @@
         </div>
         <div style="font-size:0.75rem;color:var(--text-muted);margin-top:0.15rem;">
           {% if c._assigned_agent_names %}
-            · <span class="ticket-assignee" id="assignee-label-{{ c._id }}">Assigned: {{ c._assigned_agent_names | join(', ') }}</span>
+             <span class="ticket-assignee" id="assignee-label-{{ c._id }}">✓ {{ c._assigned_agent_names | join(', ') }}</span>
           {% else %}
-            · <span class="ticket-unassigned" id="assignee-label-{{ c._id }}">Unassigned</span>
+             <span class="ticket-unassigned" id="assignee-label-{{ c._id }}">⚠ Unassigned</span>
           {% endif %}
         </div>
-        <!-- Agent tag pills with remove button -->
+        <!-- Agent tag pills with ✕ remove -->
         <div style="margin-top:0.35rem;display:flex;flex-wrap:wrap;gap:0.3rem;"
              id="tags-{{ c._id }}">
           {% if c.assigned_agents %}
@@ -172,7 +172,7 @@
             <span class="agent-tag" id="tag-{{ c._id }}-{{ c.assigned_agents[i] }}">
               {{ c._assigned_agent_names[i] if i < c._assigned_agent_names|length else c.assigned_agents[i] }}
               <button onclick="unassignCustomerAgent('{{ c._id }}', '{{ c.assigned_agents[i] }}', this)"
-                      title="Remove agent">Remove</button>
+                      title="Remove agent">✕</button>
             </span>
             {% endfor %}
           {% endif %}
@@ -221,7 +221,7 @@
     </div>
     <button onclick="closeAgentPanel()"
             style="background:transparent;border:none;cursor:pointer;
-                   font-size:0.875rem;color:var(--text-muted);padding:0.25rem;">Close</button>
+                   font-size:1.25rem;color:var(--text-muted);padding:0.25rem;">✕</button>
   </div>
 
   <!-- Selected agents bar -->
@@ -234,7 +234,7 @@
       <button onclick="clearAgentSelection()"
               style="background:transparent;border:1px solid #6ee7b7;border-radius:6px;
                      color:#047857;font-size:0.75rem;padding:0.2rem 0.5rem;
-                     cursor:pointer;font-family:inherit;">Clear</button>
+                     cursor:pointer;font-family:inherit;">✕ Clear</button>
     </div>
   </div>
 
@@ -242,11 +242,11 @@
   <div style="padding:1rem 1.5rem 0;flex:1;display:flex;flex-direction:column;min-height:0;">
     <div class="fp-section-label">All Agents</div>
     <input class="search-input" id="agentPanelSearch"
-           placeholder="Search agent..." oninput="renderAgentsInPanel()">
+           placeholder="Search agent…" oninput="renderAgentsInPanel()">
     <div id="agentPanelList"
          style="border:1px solid var(--border);border-radius:8px;
                 flex:1;overflow-y:auto;min-height:0;">
-      <div style="padding:1rem;text-align:center;color:var(--text-muted);">Loading...</div>
+      <div style="padding:1rem;text-align:center;color:var(--text-muted);">Loading…</div>
     </div>
   </div>
 
@@ -284,7 +284,7 @@
     </div>
     <button onclick="closeCreatePanel()"
             style="background:transparent;border:none;cursor:pointer;
-                   font-size:0.875rem;color:var(--text-muted);padding:0.25rem;">Close</button>
+                   font-size:1.25rem;color:var(--text-muted);padding:0.25rem;">✕</button>
   </div>
 
   <!-- Form body -->
@@ -319,7 +319,7 @@
       <div>
         <label class="fp-label">Industry</label>
         <select id="create_industry" class="fp-select"style="border-width: px;">
-          <option value="">Select industry...</option>
+          <option value="">Select industry…</option>
           <option>Technology</option>
           <option>Finance</option>
           <option>Healthcare</option>
@@ -389,7 +389,7 @@
     <div class="fp-group">
       <label class="fp-label">Internal Notes</label>
       <textarea id="create_notes" rows="3" class="fp-textarea"
-                placeholder="Any internal notes about this customer..."></textarea>
+                placeholder="Any internal notes about this customer…"></textarea>
     </div>
 
     <button id="createSaveBtn" onclick="saveNewCustomer()" class="fp-save-btn">
@@ -421,7 +421,7 @@
     </div>
     <button onclick="closeEditPanel()"
             style="background:transparent;border:none;cursor:pointer;
-                   font-size:0.875rem;color:var(--text-muted);padding:0.25rem;">Close</button>
+                   font-size:1.25rem;color:var(--text-muted);padding:0.25rem;">✕</button>
   </div>
 
   <div style="padding:1.25rem 1.5rem;">
@@ -437,7 +437,7 @@
       <div>
         <label class="fp-label">Industry</label>
         <select id="edit_industry" class="fp-select">
-          <option value="">Select industry...</option>
+          <option value="">Select industry…</option>
           <option>Technology</option>
           <option>Finance</option>
           <option>Healthcare</option>
@@ -500,7 +500,7 @@
     <div class="fp-group">
       <label class="fp-label">Internal Notes</label>
       <textarea id="edit_notes" rows="3" class="fp-textarea"
-                placeholder="Any internal notes about this customer..."></textarea>
+                placeholder="Any internal notes about this customer…"></textarea>
     </div>
 
     <button id="editSaveBtn" onclick="saveCustomerEdit()" class="fp-save-btn">
@@ -554,7 +554,7 @@ function openAgentPanel(customerId, customerName) {
 
   // Load agents
   document.getElementById("agentPanelList").innerHTML =
-    '<div style="padding:1rem;text-align:center;color:var(--text-muted);">Loading...</div>';
+    '<div style="padding:1rem;text-align:center;color:var(--text-muted);">Loading…</div>';
 
   fetch("/admin/ticket-assign-data")
     .then(r => r.json())
@@ -597,7 +597,7 @@ function renderAgentsInPanel() {
     const isSelected = agentPanelSel.includes(id);
     const badge      = isAssigned
       ? `<span style="font-size:0.7rem;background:#d1fae5;color:#047857;
-                      padding:0.15rem 0.5rem;border-radius:999px;flex-shrink:0;">Assigned</span>`
+                      padding:0.15rem 0.5rem;border-radius:999px;flex-shrink:0;">✓ Assigned</span>`
       : "";
     const rowClass   = "ap-agent-row" +
                        (isSelected  ? " ap-selected" : "") +
@@ -656,13 +656,13 @@ function clearAgentSelection() {
 
 function saveAgentAssignment() {
   if (!agentPanelSel.length) {
-    showToast("Select at least one agent first");
+    showToast("⚠ Select at least one agent first");
     return;
   }
   const btn = document.getElementById("agentPanelSaveBtn");
   const msg = document.getElementById("agentPanelMsg");
   btn.disabled = true;
-  btn.textContent = "Assigning...";
+  btn.textContent = "Assigning…";
   msg.textContent = "";
 
   fetch("/admin/assign-agent-customer-ui", {
@@ -681,7 +681,7 @@ function saveAgentAssignment() {
     btn.textContent = "Assign selected agents";
     if (data.error) {
       msg.style.color = "#dc2626";
-      msg.textContent = "Error: " + data.error;
+      msg.textContent = "❌" + data.error;
       return;
     }
 
@@ -700,7 +700,7 @@ function saveAgentAssignment() {
           const span = document.createElement("span");
           span.className = "agent-tag";
           span.id = `tag-${currentCustId}-${id}`;
-          span.innerHTML = `${name}<button onclick="unassignCustomerAgent('${currentCustId}','${id}',this)" title="Remove agent">Remove</button>`;
+          span.innerHTML = `${name}<button onclick="unassignCustomerAgent('${currentCustId}','${id}',this)" title="Remove agent">✕</button>`;
           tagsDiv.appendChild(span);
         }
       }
@@ -713,7 +713,7 @@ function saveAgentAssignment() {
         const a = allAgents.find(x => String(x._id) === id);
         return a ? a.name : id;
       });
-      label.textContent = "Assigned: " + names.join(", ");
+      label.textContent = "✓ " + names.join(", ");
     }
 
     // Update data attribute so next open shows correct state
@@ -724,7 +724,7 @@ function saveAgentAssignment() {
       return a ? a.name : id;
     }).join(", ");
 
-    showToast((data.customer_name || currentCustName) + " assigned to " + assignedNames);
+    showToast("" + (data.customer_name || currentCustName) + " assigned to " + assignedNames);
     closeAgentPanel();
   })
   .catch(err => {
@@ -736,7 +736,7 @@ function saveAgentAssignment() {
   });
 }
 
-//  UNASSIGN AGENT FROM CUSTOMER (tag remove button)
+//  UNASSIGN AGENT FROM CUSTOMER (tag ✕ button)
 
 
 function unassignCustomerAgent(customerId, agentId, btn) {
@@ -753,7 +753,7 @@ function unassignCustomerAgent(customerId, agentId, btn) {
   })
   .then(r => r.json())
   .then(data => {
-    if (data.error) { showToast("Error: " + data.error); btn.disabled = false; return; }
+    if (data.error) { showToast("" + data.error); btn.disabled = false; return; }
 
     // Remove tag pill
     const tag = document.getElementById(`tag-${customerId}-${agentId}`);
@@ -774,7 +774,7 @@ function unassignCustomerAgent(customerId, agentId, btn) {
       if (label) {
         if (ids.length === 0) {
           label.className = "ticket-unassigned";
-          label.textContent = "Unassigned";
+          label.textContent = "⚠ Unassigned";
         }
         // If more remain, label is already showing from tags
       }
@@ -807,13 +807,9 @@ function filterCustomers() {
 //  CREATE CUSTOMER PANEL
 
 function openCreatePanel() {
-  // Reset form fields
-  ["company_name","email","contact_name","industry","domain",
-   "website","phone","address","city","state","country","pincode","notes"]
-    .forEach(f => {
-      const el = document.getElementById("create_" + f);
-      if (el) el.value = "";
-    });
+  ["company_name","domain","industry","website","phone","contact_name","email",
+   "contact_phone","address","city","state","country","pincode","notes"]
+    .forEach(f => { const el = document.getElementById("create_" + f); if (el) el.value = ""; });
   document.getElementById("createMsg").textContent = "";
   const btn = document.getElementById("createSaveBtn");
   btn.disabled = false;
@@ -839,8 +835,8 @@ function saveNewCustomer() {
   const btn = document.getElementById("createSaveBtn");
   const msg = document.getElementById("createMsg");
 
-  const company_name  = document.getElementById("create_company_name").value.trim();
-  const email         = document.getElementById("create_email").value.trim();
+  const company_name = document.getElementById("create_company_name").value.trim();
+  const email        = document.getElementById("create_email").value.trim();
 
   if (!company_name) {
     msg.style.color = "#dc2626";
@@ -856,23 +852,25 @@ function saveNewCustomer() {
   }
 
   btn.disabled = true;
-  btn.textContent = "Creating...";
+  btn.textContent = "Creating…";
   msg.textContent = "";
+
+  const _v = id => (document.getElementById(id) || { value: "" }).value.trim();
 
   const payload = {
     company_name:  company_name,
     email:         email,
-    contact_name:  document.getElementById("create_contact_name").value.trim(),
-    industry:      document.getElementById("create_industry").value.trim(),
-    domain:        document.getElementById("create_domain").value.trim(),
-    website:       document.getElementById("create_website").value.trim(),
-    phone:         document.getElementById("create_phone").value.trim(),
-    address:       document.getElementById("create_address").value.trim(),
-    city:          document.getElementById("create_city").value.trim(),
-    state:         document.getElementById("create_state").value.trim(),
-    country:       document.getElementById("create_country").value.trim(),
-    pincode:       document.getElementById("create_pincode").value.trim(),
-    notes:         document.getElementById("create_notes").value.trim(),
+    contact_name:  _v("create_contact_name"),
+    industry:      _v("create_industry"),
+    domain:        _v("create_domain"),
+    website:       _v("create_website"),
+    phone:         _v("create_phone"),
+    address:       _v("create_address"),
+    city:          _v("create_city"),
+    state:         _v("create_state"),
+    country:       _v("create_country"),
+    pincode:       _v("create_pincode"),
+    notes:         _v("create_notes"),
   };
 
   fetch("/admin/customer/create", {
@@ -891,47 +889,44 @@ function saveNewCustomer() {
     btn.textContent = "Create Customer";
     if (data.error) {
       msg.style.color = "#dc2626";
-      msg.textContent = "Error: " + data.error;
+      msg.textContent = " " + data.error;
       return;
     }
 
     msg.style.color = "#047857";
     msg.textContent = "Customer created successfully!";
 
-    // Inject new customer row at top of the list
+    // Inject new customer row at top of the list without page reload
     const list = document.getElementById("allCustomersList");
     const cid  = data.company_id;
     const newRow = document.createElement("div");
     newRow.className = "customer-row";
     newRow.id = "cust-row-" + cid;
-    newRow.dataset.cid      = cid;
-    newRow.dataset.assigned = "[]";
-    newRow.dataset.search   = (data.company_name || "").toLowerCase();
+    newRow.dataset.cid    = cid;
+    newRow.dataset.search = (data.company_name || "").toLowerCase();
     newRow.innerHTML = `
       <div>
         <div style="font-size:0.875rem;font-weight:600;">${data.company_name}</div>
         <div style="font-size:0.75rem;color:var(--text-muted);margin-top:0.15rem;">
-          <span class="ticket-unassigned" id="assignee-label-${cid}">Unassigned</span>
+          ${data.domain || '—'}
+          · <span class="ticket-unassigned" id="assignee-label-${cid}">⚠ Unassigned</span>
         </div>
         <div style="margin-top:0.35rem;display:flex;flex-wrap:wrap;gap:0.3rem;"
              id="tags-${cid}"></div>
       </div>
       <div style="display:flex;gap:0.4rem;align-items:center;flex-shrink:0;">
-        <button class="btn-assign"
-                onclick="openAgentPanel('${cid}', '${data.company_name.replace(/'/g,"\\'")}')">
+        <button class="btn-assign" id="cust-btn-${cid}"
+                onclick="openAssignPopup('${cid}', '${(data.company_name||'').replace(/'/g,"\\'")}')">
           Assign
         </button>
-        <button class="btn-edit-sm"
-                onclick="openEditPanel('${cid}')"
-                title="Edit customer details">Edit</button>
+        <button class="btn-icon" onclick="openEditPanel('${cid}')" title="Edit customer">✏</button>
       </div>`;
 
-    // Insert at top (after search bar)
     list.insertBefore(newRow, list.firstChild);
 
     // Update count badge
-    const badge = document.getElementById("customerCount");
-    badge.textContent = parseInt(badge.textContent || "0") + 1;
+    const badge = document.querySelector(".panel-count");
+    if (badge) badge.textContent = parseInt(badge.textContent || "0") + 1;
 
     showToast("Customer '" + data.company_name + "' created");
     setTimeout(() => closeCreatePanel(), 1200);
@@ -961,7 +956,7 @@ function openEditPanel(customerId) {
     if (el) el.value = "";
   });
   document.getElementById("editMsg").textContent = "";
-  document.getElementById("editPanelTitle").textContent = "Loading...";
+  document.getElementById("editPanelTitle").textContent = "Loading…";
   const btn = document.getElementById("editSaveBtn");
   btn.disabled = false;
   btn.textContent = "Save changes";
@@ -1023,7 +1018,7 @@ function saveCustomerEdit() {
   }
 
   btn.disabled = true;
-  btn.textContent = "Saving...";
+  btn.textContent = "Saving…";
   msg.textContent = "";
 
   const payload = {
@@ -1055,7 +1050,7 @@ function saveCustomerEdit() {
     btn.textContent = "Save changes";
     if (data.error) {
       msg.style.color = "#dc2626";
-      msg.textContent = "Error: " + data.error;
+      msg.textContent = " " + data.error;
       return;
     }
     msg.style.color = "#047857";
