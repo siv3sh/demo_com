@@ -439,23 +439,17 @@ document.addEventListener("DOMContentLoaded", () => {
     </button>
     {% endif %}
     {% if session.get('role') == 'admin' or session.get('role') == 'agent' %}
-    <div style="position:relative; display:inline-block;">
-      <button onclick="toggleRelatedPanel()"
-              style="padding:0.3rem 0.85rem;background:var(--surface);color:var(--text);
-                     border:1px solid var(--border);border-radius:8px;font-size:0.8125rem;
-                     font-weight:500;cursor:pointer;font-family:inherit;margin-left:0.5rem;">
-        Related Tickets
+    <div class="ticket-related-wrap">
+      <button type="button" onclick="toggleRelatedPanel()" class="btn btn-ghost btn-ai btn-compact ticket-toolbar-btn">
+        <span class="btn-ai__icon material-symbols-outlined" aria-hidden="true">search</span>
+        <span class="btn-ai__text">
+          <span class="btn-ai__title">Related tickets</span>
+        </span>
+        <span class="btn-ai__badge" aria-hidden="true">AI</span>
       </button>
-      <div id="relatedDropdown" 
-           style="display:none; position:absolute; top:110%; right:0; width:200px; 
-                  background:var(--surface); border:1px solid var(--border); 
-                  border-radius:8px; box-shadow:var(--shadow-lg); z-index:100; padding:0.5rem 0;">
-        <button onclick="fetchRelated('domain')" 
-                style="width:100%; text-align:left; padding:0.5rem 1rem; background:none; border:none; 
-                       cursor:pointer; font-size:0.875rem; color:var(--text);">Same Customer</button>
-        <button onclick="fetchRelated('all')" 
-                style="width:100%; text-align:left; padding:0.5rem 1rem; background:none; border:none; 
-                       cursor:pointer; font-size:0.875rem; color:var(--text);">All Tickets</button>
+      <div id="relatedDropdown" class="ticket-related-dropdown" role="menu" aria-label="Related tickets scope">
+        <button type="button" class="ticket-related-dropdown__item" onclick="fetchRelated('domain')">Same Customer</button>
+        <button type="button" class="ticket-related-dropdown__item" onclick="fetchRelated('all')">All Tickets</button>
       </div>
     </div>
     <form method="post" action="{{ url_for('ticket_toggle_ignore', ticket_id=ticket._id) }}" style="display:inline-block; margin-left:0.5rem;">
@@ -471,17 +465,17 @@ document.addEventListener("DOMContentLoaded", () => {
   <p class="subject">{{ ticket.subject or '—' }}</p>
   
   <!-- Related Tickets Modal -->
-  <div id="recommendationModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:1000; display:none; align-items:center; justify-content:center;">
-    <div style="background:var(--surface); width:90%; max-width:600px; max-height:80vh; border-radius:12px; box-shadow:var(--shadow-lg); display:flex; flex-direction:column; overflow:hidden;">
-      <div style="padding:1.25rem; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; background:#f8fafc;">
-        <strong style="font-size:1rem;">Related Ticket Suggestions</strong>
-        <button onclick="closeRelatedModal()" style="background:none; border:none; cursor:pointer; font-size:1.25rem; color:var(--text-muted);">✕</button>
+  <div id="recommendationModal" class="related-modal" aria-hidden="true">
+    <div class="related-modal__dialog" role="dialog" aria-modal="true" aria-label="Related ticket suggestions">
+      <div class="related-modal__header">
+        <strong class="related-modal__title">Related Ticket Suggestions</strong>
+        <button type="button" class="related-modal__close" onclick="closeRelatedModal()">✕</button>
       </div>
-      <div id="relatedList" style="padding:1.25rem; overflow-y:auto; display:flex; flex-direction:column; gap:0.75rem;">
+      <div id="relatedList" class="related-modal__body">
         <!-- Results injected here -->
       </div>
-      <div style="padding:1rem; border-top:1px solid var(--border); text-align:right;">
-        <button onclick="closeRelatedModal()" class="btn btn-ghost">Close</button>
+      <div class="related-modal__footer">
+        <button type="button" onclick="closeRelatedModal()" class="btn btn-ghost">Close</button>
       </div>
     </div>
   </div>
@@ -520,8 +514,18 @@ document.addEventListener("DOMContentLoaded", () => {
     <div>
       <button type="submit" class="btn btn-primary">Send reply</button>
       {% if can_suggest_reply|default(false) %}
-      <button type="button" class="btn btn-ghost" id="suggest-reply-btn"
-        data-suggest-url="{{ url_for('ticket_suggest_reply', ticket_id=ticket._id) }}">Suggest reply</button>
+      <button
+        type="button"
+        class="btn btn-ghost btn-ai btn-compact"
+        id="suggest-reply-btn"
+        data-suggest-url="{{ url_for('ticket_suggest_reply', ticket_id=ticket._id) }}"
+      >
+        <span class="btn-ai__icon material-symbols-outlined" aria-hidden="true">auto_awesome</span>
+        <span class="btn-ai__text">
+          <span class="btn-ai__title">Suggest reply</span>
+        </span>
+        <span class="btn-ai__badge" aria-hidden="true">AI</span>
+      </button>
       {% endif %}
     </div>
     <p class="suggest-msg" id="suggest-msg" aria-live="polite"></p>

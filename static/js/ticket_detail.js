@@ -12,7 +12,10 @@ document.addEventListener("DOMContentLoaded", function () {
     btn.disabled = true;
     msg.textContent = "Generating suggestion…";
 
-    fetch(suggestUrl)
+    var url = suggestUrl;
+    url += (url.indexOf("?") === -1 ? "?" : "&") + "source=gemini";
+
+    fetch(url)
       .then(function (r) {
         return r.json().then(function (data) {
           if (!r.ok) {

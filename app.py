@@ -916,7 +916,11 @@ def ticket_my_list():
 @login_required
 @role_required("admin", "agent")
 def ticket_suggest_reply(ticket_id):
-    """Return a suggested reply body using similar past replies, with Gemini as fallback."""
+    """Return a suggested reply body using similar past replies, with Gemini as fallback.
+
+    If the client passes `?source=gemini` (or env `SUGGEST_REPLY_MODE=gemini`),
+    we skip the similar-ticket reuse and go straight to Gemini.
+    """
     ticket = tickets.find_one({"_id": ticket_id})
     if not ticket:
         return jsonify({"error": "Ticket not found"}), 404
@@ -935,19 +939,23 @@ def ticket_suggest_reply(ticket_id):
     )
     conversation_text = _build_conversation_text(ticket, comments)
 
+    mode = (request.args.get("source") or os.getenv("SUGGEST_REPLY_MODE") or "").strip().lower()
+
     # 1) Try to reuse a real support reply from a similar past ticket (DB learning)
-    similar = _find_similar_ticket_replies(ticket)
-    if similar:
-        best = similar[0]
-        return jsonify(
-            {
-                "suggested_reply": best["reply"],
-                "source": "similar_ticket",
-                "similar_ticket_id": best.get("ticket_id"),
-                "similarity_score": best.get("score"),
-                "alternatives": similar[1:],
-            }
-        )
+    # unless the caller explicitly requests Gemini-only mode.
+    if mode != "gemini":
+        similar = _find_similar_ticket_replies(ticket)
+        if similar:
+            best = similar[0]
+            return jsonify(
+                {
+                    "suggested_reply": best["reply"],
+                    "source": "similar_ticket",
+                    "similar_ticket_id": best.get("ticket_id"),
+                    "similarity_score": best.get("score"),
+                    "alternatives": similar[1:],
+                }
+            )
 
     # 2) Fallback to Gemini. Optionally enrich context using Phase 2 sentiment analyzer.
     issue = ticket.get("issue")
